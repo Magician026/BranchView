@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2=".85" y2="1">
+   <stop stop-color="#2d8e78"/><stop offset="1" stop-color="#0a453e"/>
+  </linearGradient>
+  <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#b1ebd8"/><stop offset="1" stop-color="#175949"/>
+  </linearGradient>
+ </defs>
+ <rect x="98" y="108" width="828" height="828" rx="189" fill="#052c27" opacity=".16"/>
+ <rect x="101" y="101" width="822" height="822" rx="184" fill="url(#bg)" stroke="url(#edge)" stroke-width="6"/>
+ <g fill="none" stroke-width="56" stroke-linecap="round" stroke-linejoin="round" stroke="#eefff6">
+  <path d="M369 345V698M369 645C369 480 655 616 655 418"/>
+  <circle cx="369" cy="304" r="66"/>
+  <circle cx="369" cy="715" r="66" fill="#ecfff4"/>
+ </g>
+ <path d="M628 240L648 295Q662 333 708 345L765 361Q781 366 765 376L709 394Q664 407 649 447L628 501Q621 515 613 501L596 448Q581 405 537 393L481 376Q463 369 481 362L535 345Q580 333 595 291L612 240Q620 222 628 240Z" fill="#f9c483" transform="translate(32 -37)"/>
+</svg>

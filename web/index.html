@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="system">
+<head>
+  <meta charset="UTF-8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>枝图</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <aside id="rail">
+    <header class="brand">
+      <svg viewBox="0 0 32 32" width="35" height="35" aria-hidden="true">
+        <defs><linearGradient id="logo" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#229886"/><stop offset="1" stop-color="#0d514c"/></linearGradient></defs>
+        <rect width="32" height="32" rx="9" fill="url(#logo)"/>
+        <path d="M11 10v12m0-3c0-6 11-1 11-10" stroke="#f6fffb" stroke-width="2.1" stroke-linecap="round" fill="none"/>
+        <circle cx="11" cy="8.5" r="2.6" stroke="#f6fffb" stroke-width="1.8" fill="none"/>
+        <circle cx="11" cy="23" r="3.2" fill="#f6fffb"/><path d="m22 4 1.6 3.4L27 9l-3.4 1.6L22 14l-1.6-3.4L17 9l3.4-1.6Z" fill="#ffce8c"/>
+      </svg>
+      <strong>枝图</strong><span>BranchView</span>
+      <button id="sync" class="icon" title="重新读取 Codex" aria-label="重新读取 Codex" data-icon="refresh"></button>
+    </header>
+    <div id="query"><span data-icon="search"></span><input type="search" id="search" placeholder="搜索标题、原话或项目" autocomplete="off" aria-label="搜索会话"><kbd>⌘ F</kbd></div>
+    <div id="list-head"><span id="list-title">全部主线</span><button id="sort" title="切换排列方式">最近更新</button></div>
+    <nav id="families" aria-label="主线与搜索结果"></nav>
+    <footer>
+      <button class="footer-btn" id="history"><span data-icon="spark"></span><span>自动命名</span><span id="activity"></span><span data-icon="chevron"></span></button>
+      <div id="appearance" role="group" aria-label="外观模式">
+        <button data-mode="system" title="跟随 macOS 外观"><span data-icon="screen"></span>系统</button>
+        <button data-mode="light" title="使用浅色外观"><span data-icon="sun"></span>浅色</button>
+        <button data-mode="dark" title="使用深色外观"><span data-icon="moon"></span>深色</button>
+      </div>
+    </footer>
+  </aside>
+  <main>
+    <header class="top">
+      <button class="icon" id="panel" data-icon="panel" title="收起或展开主线列表" aria-label="切换主线列表"></button>
+      <div id="heading"></div>
+      <button class="plain" id="recent"><span data-icon="target"></span>最近分支</button>
+      <button class="primary" id="open-root">打开主线<span data-icon="open"></span></button>
+    </header>
+    <section id="stage">
+      <div id="viewport">
+        <div class="canvas-label"><span data-icon="graph"></span>分支全景<span class="sep"></span><span id="stats">正在读取</span></div>
+        <div id="world"><svg id="edges" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="nodes"></div></div>
+        <div id="tools">
+          <button class="icon" id="minus" title="缩小" aria-label="缩小" data-icon="minus"></button>
+          <button id="percent" title="原始比例">100%</button>
+          <button class="icon" id="plus" title="放大" aria-label="放大" data-icon="plus"></button>
+          <i></i>
+          <button class="icon" id="fit" title="显示完整分支树" aria-label="适应画布" data-icon="fit"></button>
+          <button class="icon" id="orient" title="切换横向或纵向排列" aria-label="切换排列方向" data-icon="layout"></button>
+        </div>
+        <div id="empty"><span data-icon="branch"></span><b>正在读取 Codex</b><span>只查看本机的分支和主线</span></div>
+        <div class="hint"><span data-icon="move"></span>拖动平移<span class="sep"></span>点击查看原话</div>
+      </div>
+      <aside id="detail" hidden></aside>
+    </section>
+    <div id="warning" hidden></div>
+  </main>
+  <dialog id="log"><div id="log-body"></div></dialog>
+  <dialog id="confirm"><h2>恢复原名？</h2><p id="confirm-text"></p><div class="actions"><button class="plain" id="cancel">取消</button><button class="primary" id="apply">恢复并保留</button></div></dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

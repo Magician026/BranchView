@@ -1,0 +1,131 @@
+import json
+from contextlib import closing
+import sqlite3
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from reader import Reader
+
+
+def _db(path: Path, schema: str, rows: list[tuple]):
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript(schema)
+        table = schema.split("CREATE TABLE ")[1].split("(", 1)[0].strip()
+        placeholders = ",".join("?" for _ in rows[0])
+        db.executemany(f"INSERT INTO {table} VALUES ({placeholders})", rows)
+
+
+def _item(thread: str, ordinal: int, kind: str, text: str):
+    if kind == "userMessage":
+        payload = {"content": [{"type": "text", "text": text}]}
+    else:
+        payload = {"text": text}
+    return thread, "turn", f"item-{thread}-{ordinal}", ordinal, ordinal * 1000, json.dumps(payload), kind
+
+
+class ReaderTests(unittest.TestCase):
+    def test_scan_uses_fork_marker_and_excludes_spawn_children(self):
+        with TemporaryDirectory() as folder:
+            tmp_path = Path(folder)
+            state = tmp_path / "state_5.sqlite"
+            _db(
+                state,
+                """CREATE TABLE threads (
+          id TEXT PRIMARY KEY, rollout_path TEXT, name TEXT, title TEXT,
+          first_user_message TEXT, created_at INTEGER, updated_at INTEGER,
+          source TEXT, cwd TEXT, archived INTEGER, project_id TEXT,
+          attached_thread_parent_id TEXT
+        ); CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);""",
+                [
+                    ("parent", "", "", "Main", "", 1, 4, "vscode", "/tmp/proj", 0, None, None),
+                    ("child", str(tmp_path / "child.jsonl"), "Summary", "Child", "", 2, 3, "vscode", "/tmp/proj", 0, None, None),
+                    ("spawn", "", "", "Agent", "", 3, 4, "vscode", "/tmp/proj", 0, None, None),
+                ],
+            )
+            (tmp_path / "child.jsonl").write_text(
+                json.dumps({"payload": {"forked_from_id": "parent", "forked_from_ordinal_exclusive": 3}}) + "\n"
+            )
+            history = tmp_path / "thread_history_1.sqlite"
+            _db(
+                history,
+                """CREATE TABLE thread_items (
+          thread_id TEXT, turn_id TEXT, item_id TEXT, rollout_ordinal INTEGER,
+          created_at_ms INTEGER, item_json TEXT, item_type TEXT
+        ); CREATE TABLE thread_turns (
+          thread_id TEXT, turn_id TEXT, status TEXT
+        );""",
+                [
+                    _item("parent", 1, "userMessage", "原始问题"),
+                    _item("parent", 2, "agentMessage", "共享回答"),
+                    _item("parent", 3, "userMessage", "后续问题"),
+                    _item("child", 1, "userMessage", "分支问题"),
+                    _item("child", 2, "agentMessage", "分支回答"),
+                    _item("spawn", 1, "userMessage", "不应显示"),
+                ],
+            )
+            result = Reader(tmp_path).scan()
+            self.assertEqual([row["id"] for row in result], ["parent", "child"])
+            child = result[1]
+            self.assertEqual(child["parent"], "parent")
+            self.assertEqual(child["fork"], "共享回答")
+            self.assertEqual(child["forkRole"], "assistant")
+            self.assertEqual(child["first"], "分支问题")
+            self.assertEqual(child["answer"], "分支回答")
+            self.assertEqual(child["turns"], ["分支问题"])
+
+    def test_shared_history_is_removed_before_branch_preview(self):
+        with TemporaryDirectory() as folder:
+            tmp_path = Path(folder)
+            _db(
+                tmp_path / "state_5.sqlite",
+                """CREATE TABLE threads (
+          id TEXT PRIMARY KEY, rollout_path TEXT, name TEXT, title TEXT,
+          first_user_message TEXT, created_at INTEGER, updated_at INTEGER,
+          source TEXT, cwd TEXT, archived INTEGER, project_id TEXT,
+          attached_thread_parent_id TEXT
+        ); CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);""",
+                [
+                    ("parent", "", "", "Main", "", 1, 4, "vscode", "/tmp/proj", 0, None, None),
+                    ("child", str(tmp_path / "child.jsonl"), "", "Child", "", 2, 3, "vscode", "/tmp/proj", 0, None, None),
+                ],
+            )
+            (tmp_path / "child.jsonl").write_text(
+                json.dumps({"payload": {"forked_from_id": "parent"}}) + "\n"
+            )
+            history = tmp_path / "thread_history_1.sqlite"
+            with closing(sqlite3.connect(history)) as db, db:
+                db.executescript(
+                    """CREATE TABLE thread_items (
+                      thread_id TEXT, turn_id TEXT, item_id TEXT, rollout_ordinal INTEGER,
+                      created_at_ms INTEGER, item_json TEXT, item_type TEXT
+                    ); CREATE TABLE thread_turns (
+                      thread_id TEXT, turn_id TEXT, status TEXT
+                    );"""
+                )
+                shared_user = _item("parent", 1, "userMessage", "旧问题")
+                shared_answer = _item("parent", 2, "agentMessage", "旧回答")
+                rows = [shared_user, shared_answer]
+                rows += [
+                    ("child", shared_user[3], shared_user[2], shared_user[3], shared_user[4], shared_user[5], shared_user[6]),
+                    ("child", shared_answer[3], shared_answer[2], shared_answer[3], shared_answer[4], shared_answer[5], shared_answer[6]),
+                    _item("child", 3, "userMessage", "新问题"),
+                    _item("child", 4, "agentMessage", "新回答"),
+                ]
+                db.executemany("INSERT INTO thread_items VALUES (?,?,?,?,?,?,?)", rows)
+            child = next(row for row in Reader(tmp_path).scan() if row["id"] == "child")
+            self.assertEqual(child["forkConfidence"], "shared")
+            self.assertEqual(child["count"], 1)
+            self.assertEqual(child["first"], "新问题")
+            self.assertEqual(child["answer"], "新回答")
+
+
+    def test_legacy_ids_are_not_globally_unique(self):
+        def msg(n,role,text):
+            return dict(id="item-"+str(n), role=role, ordinal=n, text=text)
+        history = [msg(1,"user","比较两组结果"), msg(2,"assistant","采用同一指标。")]
+        parent = history + [msg(3,"user","核对 A"), msg(4,"assistant","A 的结论")]
+        branch = history + [msg(3,"user","核对 B"), msg(4,"assistant","B 的结论")]
+        anchor, method = Reader._fork_message(parent,branch,None)
+        self.assertEqual(method,"shared")
+        self.assertEqual(anchor["text"],"采用同一指标。")

@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.app/
+*.dSYM/
+*.zip
+*.sqlite*
+*.jsonl*
+titles.json
+.env*
+*.key
+*.pem
+.codex/
+node_modules/
+build/
+dist/
