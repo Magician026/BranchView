@@ -12,7 +12,8 @@ for filename in ("style.css", "app.js", "conversation.js", "i18n.js"):
     shutil.copyfile(web / filename, out / filename)
 for filename in ("demo.css", "demo.js"):
     shutil.copyfile(demo / filename, out / filename)
-shutil.copyfile(demo.parent / "docs" / "social-preview.png", out / "social-preview.png")
+for filename in ("social-preview.png", "quoting.en.mp4"):
+    shutil.copyfile(demo.parent / "docs" / filename, out / filename)
 html = (web/"index.html").read_text()
 assert html.count('<script src="i18n.js"') == 1
 html = html.replace('<html lang="zh-CN"', '<html lang="en"', 1)

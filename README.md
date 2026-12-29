@@ -26,7 +26,7 @@ Was it *Faster search (2)* or *Faster search (3)* where you tried caching? Follo
 
 ## Quote a turn and fork
 
-**Go back to turn 3 without losing turns 4 and 5.** Watch the 13-second demo with fictional chats.
+**Go back to turn 3 without losing turns 4 and 5.** This [13-second recording](https://magician026.github.io/BranchView/quoting.en.mp4) uses fictional chats.
 
 https://github.com/user-attachments/assets/dd958066-00d6-45a3-8a56-90fd1a963cc0
 
