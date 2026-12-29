@@ -1,0 +1,62 @@
+body{padding-top:48px}
+#demo-banner{position:fixed;top:0;inset-inline:0;display:flex;align-items:center;gap:18px;height:48px;background:#103e3b;color:#d4ece7;z-index:4;padding:0 20px;font-size:13px}
+#demo-banner strong{color:white;font-weight:600}
+#demo-banner nav{display:flex;align-items:center;gap:14px;margin-left:auto}
+#demo-banner a{color:white;text-decoration:none;font-weight:550}
+#demo-banner a:hover,#demo-banner button:hover{text-decoration:underline}
+#demo-try{background:#a0eed5;color:#113630;font-weight:600;border-radius:8px;padding:6px 12px}
+#open-node,#open-root,#copy-quote{display:none!important}
+@media(max-width:980px){#demo-info,#recent{display:none}}
+@media(max-width:880px){
+ #rail{position:fixed;top:48px;left:0;bottom:0;z-index:3;box-shadow:10px 0 32px #0a283525;width:min(300px,86vw)}
+ .top{height:68px;padding:0 12px;gap:6px}
+ .top #read-root{font-size:12px;padding-inline:8px}
+ #heading h1{font-size:15px}
+ #heading div .location,#heading div i,#heading div span:last-child{display:none}
+ #detail{position:absolute;inset:0 0 0 auto;max-width:94%;width:360px;box-shadow:0 2px 20px #0a283525;z-index:2}
+ #reader{width:98vw;max-width:98vw;height:96dvh;max-height:96dvh}
+ .read-head{padding:12px;flex-wrap:wrap}
+ #read-index,.read-identity>span,.read-bottom>span:first-child,#read-jump,#read-end{display:none}
+ #read-query{order:5;width:100%}
+ #find-text{flex:1;width:10px;font-size:16px}
+ .read-identity{margin:0}
+ .read-bottom{padding:12px}
+ #read-guide{line-height:1.4;font-size:12px}
+ #read-fork{font-size:12px;padding:0 9px;margin:0;white-space:normal}
+ #messages{padding:16px}
+ .use-message{opacity:1}
+ #log-body{padding:16px;overflow:auto}
+ .log-title h2{font-size:17px}
+ #entries{flex-shrink:0}
+ #toast{width:max-content;max-width:86vw}
+ #demo-banner{gap:12px;padding:0 12px}
+ #demo-banner nav{gap:12px}
+}
+@media(max-width:570px){
+ #demo-banner{font-size:12px;gap:6px}
+ #demo-try{padding:6px 8px;font-size:12px}
+ #demo-banner strong{display:none}
+ #demo-banner nav{gap:10px}
+ .canvas-label{left:14px;top:12px}
+ #heading div{font-size:11px}
+ #panel{flex:none}
+ .top #read-root [data-icon]{display:none}
+}
+@media(max-width:609px){
+ #orient{display:none}
+ .top{gap:4px}
+ #heading div{gap:4px}
+ #read-guide{overflow-wrap:anywhere}
+ .read-head{gap:8px}
+ .read-head .read-identity{min-width:0;flex:1}
+ #reader-heading,#read-meta{max-width:100%}
+ #demo-banner nav{gap:8px}
+ #demo-banner{padding-inline:9px}
+}
+/* Keep the fixed header under the dialog backdrop in iOS Safari. */
+body:has(dialog[open]) #demo-banner{z-index:0}
+@media(max-width:360px){
+ #demo-banner{font-size:11px}
+ #demo-banner nav{gap:6px}
+ .top #read-root{padding-inline:5px}
+}

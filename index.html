@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="system">
+<head>
+  <meta charset="UTF-8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>BranchView · Interactive Codex branch demo</title>
+  <meta name="description" content="Explore a sample Codex chat. Pick a reply, highlight a sentence and preview a new branch. Nothing is installed or connected.">
+  <meta property="og:image" content="https://magician026.github.io/BranchView/social-preview.png">
+  <meta property="og:title" content="BranchView · Try a Codex conversation tree">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo.js" defer></script>
+  <script src="i18n.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="conversation.js" defer></script>
+</head>
+<body>
+  <div id="demo-banner">
+    <strong id="demo-flag"></strong><span id="demo-info"></span>
+    <button id="demo-try"></button>
+    <nav><button id="demo-reset"></button><button id="demo-lang"></button>
+      <a href="https://github.com/Magician026/BranchView" target="_blank" rel="noreferrer">GitHub ↗</a></nav>
+  </div>
+  <aside id="rail">
+    <header class="brand">
+      <svg viewBox="0 0 32 32" width="35" height="35" aria-hidden="true">
+        <defs><linearGradient id="logo" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#229886"/><stop offset="1" stop-color="#0d514c"/></linearGradient></defs>
+        <rect width="32" height="32" rx="9" fill="url(#logo)"/>
+        <path d="M11 10v12m0-3c0-6 11-1 11-10" stroke="#f6fffb" stroke-width="2.1" stroke-linecap="round" fill="none"/>
+        <circle cx="11" cy="8.5" r="2.6" stroke="#f6fffb" stroke-width="1.8" fill="none"/>
+        <circle cx="11" cy="23" r="3.2" fill="#f6fffb"/><path d="m22 4 1.6 3.4L27 9l-3.4 1.6L22 14l-1.6-3.4L17 9l3.4-1.6Z" fill="#ffce8c"/>
+      </svg>
+      <strong data-i18n="brand">枝图</strong><span>BranchView</span>
+      <button id="sync" class="icon" data-i18n-title="refresh" data-i18n-aria="refresh" data-icon="refresh"></button>
+    </header>
+    <div id="query"><span data-icon="search"></span><input type="search" id="search" data-i18n-placeholder="searchPlaceholder" autocomplete="off" data-i18n-aria="searchLabel"><kbd>⌘ F</kbd></div>
+    <div id="scope" role="group" data-i18n-aria="withBranches">
+      <button data-scope="trees" aria-pressed="true"><span data-icon="branch"></span><span data-i18n="withBranches">有分支</span></button>
+      <button data-scope="all" aria-pressed="false"><span data-icon="bubble"></span><span data-i18n="allThreads">全部会话</span></button>
+    </div>
+    <div id="list-head">
+      <label id="project-menu"><span id="list-title" data-i18n="allProjects">全部项目</span><span data-icon="chevron"></span><select id="project" data-i18n-aria="filterProjects"><option value="*">全部项目</option></select></label>
+      <button id="sort" data-i18n-title="recent">最近更新</button><span id="match-count" hidden></span>
+    </div>
+    <nav id="families" data-i18n-aria="filterProjects"></nav>
+    <footer>
+      <button class="footer-btn" id="history"><span data-icon="spark"></span><span data-i18n="autoNaming">自动命名</span><span id="activity"></span><span data-icon="chevron"></span></button>
+      <div id="appearance" role="group" data-i18n-aria="followSystem">
+        <button data-mode="system" data-i18n-title="followSystem"><span data-icon="screen"></span><span data-i18n="system">系统</span></button>
+        <button data-mode="light"><span data-icon="sun"></span><span data-i18n="light">浅色</span></button>
+        <button data-mode="dark"><span data-icon="moon"></span><span data-i18n="dark">深色</span></button>
+      </div>
+      <div id="language" role="group" data-i18n-aria="language">
+        <button data-language-mode="system" data-i18n="system">系统</button>
+        <button data-language-mode="zh" data-i18n="zh">中文</button>
+        <button data-language-mode="en" data-i18n="en">EN</button>
+      </div>
+    </footer>
+  </aside>
+  <main>
+    <header class="top">
+      <button class="icon" id="panel" data-icon="panel" data-i18n-title="toggleList" data-i18n-aria="toggleList"></button>
+      <div id="heading"></div>
+      <button class="plain" id="read-root"><span data-icon="bubble"></span><span data-i18n="fullConversation">完整对话</span></button>
+      <button class="plain" id="recent"><span data-icon="target"></span><span data-i18n="recentBranch">最近分支</span></button>
+      <button class="primary" id="open-root"><span data-i18n="openMain">打开主线</span><span data-icon="open"></span></button>
+    </header>
+    <section id="stage">
+      <div id="viewport">
+        <div class="canvas-label"><span data-icon="graph"></span><span data-i18n="branchOverview">分支全景</span><span class="sep"></span><span id="stats">正在读取</span></div>
+        <div id="world"><svg id="edges" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="nodes"></div></div>
+        <div id="tools">
+          <button class="icon" id="minus" data-i18n-title="zoomOut" data-i18n-aria="zoomOut" data-icon="minus"></button>
+          <button id="percent" data-i18n-title="resetZoom">100%</button>
+          <button class="icon" id="plus" data-i18n-title="zoomIn" data-i18n-aria="zoomIn" data-icon="plus"></button>
+          <i></i>
+          <button class="icon" id="fit" data-i18n-title="fitTree" data-i18n-aria="fitTree" data-icon="fit"></button>
+          <button class="icon" id="orient" data-i18n-title="toggleLayout" data-i18n-aria="toggleLayout" data-icon="layout"></button>
+        </div>
+        <div id="empty"><span data-icon="branch"></span><b data-i18n="loadingCodex">正在读取 Codex</b><span data-i18n="localOnly">只查看本机的分支和主线</span></div>
+        <div class="hint"><span data-icon="move"></span><span data-i18n="panHint">拖动平移</span><span class="sep"></span><span data-i18n="cardHint">点卡片查看原话或新建分支</span></div>
+      </div>
+      <aside id="detail" hidden></aside>
+    </section>
+    <div id="warning" hidden></div>
+  </main>
+  <dialog id="log"><div id="log-body"></div></dialog>
+  <dialog id="reader" aria-labelledby="reader-heading">
+    <header class="read-head">
+      <div class="read-identity"><span data-icon="bubble"></span><div><h2 id="reader-heading" data-i18n="transcript">完整对话</h2><small id="read-meta"></small></div></div>
+      <div id="read-query">
+        <span data-icon="search"></span><input id="find-text" type="search" data-i18n-aria="findContent" data-i18n-placeholder="findPlaceholder" autocomplete="off">
+        <small id="read-hits"></small>
+        <button class="icon" id="read-prev" data-icon="chevron" data-i18n-aria="previous" disabled></button>
+        <button class="icon" id="read-next" data-icon="chevron" data-i18n-aria="next" disabled></button>
+      </div>
+      <button class="icon" id="read-refresh" data-icon="refresh" data-i18n-aria="refreshTranscript" data-i18n-title="refreshTranscript"></button>
+      <button class="icon" id="read-close" data-icon="close" data-i18n-aria="closeTranscript" autofocus></button>
+    </header>
+    <div class="read-body">
+      <aside id="read-index"><h3 data-i18n="index">对话目录</h3><nav id="turns" data-i18n-aria="jumpTurn"></nav></aside>
+      <section id="read-scroll" tabindex="0" data-i18n-aria="transcript"><div id="messages"></div></section>
+    </div>
+    <div class="read-bottom" id="read-dialog-actions">
+      <span data-icon="branch"></span><span id="read-guide" role="status" data-i18n="selectText">选中消息中的一句话，即可从该轮新建分支。</span>
+      <button class="text-btn" id="read-jump" data-i18n="jumpFork" hidden>跳到分叉处</button>
+      <button class="text-btn" id="read-end" data-i18n="jumpEnd">跳到末尾</button>
+      <button class="primary" id="read-fork" data-i18n="quoteFork" disabled>引用并分支<span data-icon="arrow"></span></button>
+    </div>
+  </dialog>
+  <dialog id="fork-dialog" aria-labelledby="fork-heading">
+    <h2 id="fork-heading" data-i18n="createHere">从这里新建分支？</h2>
+    <div class="fork-origin"><span data-icon="branch"></span><div><b id="fork-title"></b><small id="fork-project"></small></div></div>
+    <blockquote id="fork-quote" hidden></blockquote>
+    <p id="fork-description"></p>
+    <div id="fork-error" role="alert" hidden></div>
+    <div class="actions"><button class="plain" id="fork-cancel" data-i18n="cancel" autofocus>取消</button><button class="primary" id="fork-create" data-i18n="createOpen">创建并打开</button></div>
+  </dialog>
+  <dialog id="confirm"><h2>恢复原名？</h2><p id="confirm-text"></p><div class="actions"><button class="plain" id="cancel">取消</button><button class="primary" id="apply">恢复并保留</button></div></dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>
