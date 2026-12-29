@@ -6,6 +6,7 @@
   const lang=url.searchParams.get('lang');
   const zh=lang==='zh'||(lang!=='en'&&navigator.language.toLowerCase().startsWith('zh'));
   window.branchLanguage=zh?'zh':'en';
+  document.documentElement.lang=zh?'zh-CN':'en';
   window.branchTheme=['dark','light'].includes(url.searchParams.get('theme'))?url.searchParams.get('theme'):'system';
   const t=(en,cn)=>zh?cn:en;
   const el=id=>document.getElementById(id);
@@ -70,7 +71,11 @@
         if(revision>12)throw Error(t('Reset the demo to try another fork.','请重置演示后再试。'));
         const id='preview-'+revision++;
         const next=add(id,source.id,t('New branch','新分支')+' · '+t('Turn ','第 ')+turn+t('',' 轮'),turn,[],source.project,0,sel?.quote);
-        if(sel)next.quoteRole=pages.get(source.id).find(m=>m.id===sel.messageId)?.role;
+        if(sel){
+          next.quoteRole=pages.get(source.id).find(m=>m.id===sel.messageId)?.role;
+          el('demo-github').textContent=t('Star or download on GitHub ↗','去 GitHub 收藏或下载 ↗');
+          el('demo-banner').classList.add('has-quote');
+        }
         return {id,opened:false,warning:'',snapshot:snapshot()};
       }
       default:throw Error(t('Available in the Mac app. This demo uses sample data only.','此操作仅在 Mac 版提供。演示只使用虚构数据。'));
