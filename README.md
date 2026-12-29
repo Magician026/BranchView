@@ -9,6 +9,7 @@
 [![版本 v1.3.0](https://img.shields.io/badge/version-v1.3.0-167567)](https://github.com/Magician026/BranchView/releases/tag/v1.3.0)
 [![macOS 13 及以上](https://img.shields.io/badge/macOS-13%2B-315775)](#安装到-mac)
 [![Apple Silicon](https://img.shields.io/badge/Apple-Silicon-3f5263)](native/Info.plist)
+[![MIT 许可证](https://img.shields.io/badge/license-MIT-167567)](LICENSE)
 
 [下载 Mac 版](https://github.com/Magician026/BranchView/releases/download/v1.3.0/BranchView-1.3.0-macOS-arm64.zip) · [安装指南](#安装到-mac) · [使用演示](#从一句话开出新分支) · [反馈问题](https://github.com/Magician026/BranchView/issues)
 
@@ -123,3 +124,7 @@ node tests/ui-smoke.cjs
 发现分叉位置不对、会话缺失或标题异常，欢迎[提交 Issue](https://github.com/Magician026/BranchView/issues/new)。请附上枝图和 Codex 的版本、复现步骤及错误提示。截图请先遮住项目名、路径和私人对话。
 
 树形浏览的灵感来自 [KnowledgeFlow](https://github.com/whatoas/KnowledgeFlow)。枝图独立实现了 Codex 会话读取、分支创建和自动命名。
+
+## 开源许可证
+
+枝图采用 [MIT 许可证](LICENSE)。Copyright © 2026 Magician026。
