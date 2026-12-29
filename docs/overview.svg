@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="456" viewBox="0 0 1200 456" role="img" aria-labelledby="title description">
+  <title id="title">枝图 · 在一张图里找回 Codex 的分支</title>
+  <desc id="description">搜索页提速这条主线分出检查索引、复用搜索结果和优化渲染三条路径。第 3 轮选中的原话是“同一个关键词会重复请求。”</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".55">
+      <stop stop-color="#102328"/><stop offset="1" stop-color="#101c27"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#2b9d87" stop-opacity=".20"/><stop offset="1" stop-color="#2b9d87" stop-opacity="0"/></radialGradient>
+    <linearGradient id="jade" x2="1" y2="1"><stop stop-color="#226e67"/><stop offset="1" stop-color="#12453f"/></linearGradient>
+    <pattern id="paper" width="21" height="21" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#92ccca" opacity=".2"/></pattern>
+    <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".36" stop-color="white"/></linearGradient>
+    <mask id="dots"><rect width="1200" height="456" fill="url(#fade)"/></mask>
+    <clipPath id="plate"><rect width="1200" height="456" rx="25"/></clipPath>
+    <clipPath id="root"><rect x="481" y="154" width="245" height="148" rx="20"/></clipPath>
+    <g id="fork" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linecap="round">
+      <path d="M3 4v14M3 14C3 7 16 12 16 4"/>
+      <circle cx="3" cy="2" r="2"/><circle cx="3" cy="20" r="2"/><circle cx="16" cy="2" r="2"/>
+    </g>
+    <g id="curve" fill="none" stroke-linecap="round" stroke-width="2.7"><path d="M1 1v8q0 6 6 6h12m-5-5 5 5-5 5"/></g>
+  </defs>
+  <g clip-path="url(#plate)">
+    <rect width="1200" height="456" fill="url(#sky)"/>
+    <ellipse cx="651" cy="230" rx="652" ry="380" fill="url(#glow)"/>
+    <rect width="1200" height="456" fill="url(#paper)" mask="url(#dots)"/>
+  </g>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" fill="#f3faf9">
+    <g transform="translate(58 59)">
+      <rect width="42" height="42" rx="12" fill="url(#jade)" stroke="#5eb6a2" stroke-opacity=".7"/>
+      <path d="M14 14v14m0-4c0-7 13-1 13-12" fill="none" stroke="#ecfffa" stroke-width="2.7" stroke-linecap="round"/>
+      <circle cx="14" cy="11" r="3.4" fill="none" stroke="#ecfffa" stroke-width="2.3"/>
+      <circle cx="14" cy="30" r="4" fill="#ecfffa"/>
+      <path d="m28 5 2 4.9 5 2.1-5 2-2 5-2-5-5-2 5-2.1Z" fill="#ffca86"/>
+      <text x="56" y="29" font-size="24" font-weight="650">枝图</text>
+      <text x="118" y="28" font-size="19" font-weight="550" fill="#a8c2c4">BranchView</text>
+    </g>
+    <g font-size="51" font-weight="700" letter-spacing="-.8">
+      <text x="56" y="188">分支再多，也能</text>
+      <text x="56" y="256" fill="#84e3c8">找到那句原话。</text>
+    </g>
+    <text x="59" y="309" font-size="20" fill="#c0d1d4">按项目找会话，沿着连线看分叉。</text>
+    <g font-size="17" font-weight="580">
+      <rect x="58" y="359" width="96" height="37" rx="10" fill="#233e42"/>
+      <text x="106" y="384" fill="#c5e5df" text-anchor="middle">选主线</text>
+      <rect x="185" y="359" width="96" height="37" rx="10" fill="#233e42"/>
+      <text x="233" y="384" fill="#c5e5df" text-anchor="middle">读原文</text>
+      <rect x="312" y="359" width="96" height="37" rx="10" fill="#21554e"/>
+      <text x="360" y="384" fill="#a4efd8" text-anchor="middle">开分支</text>
+      <path d="m166 373 5 5-5 5m127-10 5 5-5 5" fill="none" stroke="#83b3ae" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g fill="none" stroke-width="3.2">
+      <path d="M726 228C787 228 764 95 831 95" stroke="#849bec"/>
+      <path d="M726 228H831" stroke="#6ae1bc"/>
+      <path d="M726 228C787 228 764 361 831 361" stroke="#e9b074"/>
+    </g>
+    <rect x="481" y="154" width="245" height="148" rx="20" fill="url(#jade)" stroke="#408e83"/>
+    <g clip-path="url(#root)" stroke="#7dd2bc" stroke-opacity=".16" fill="none" stroke-width="1.3">
+      <path d="M565 309C645 309 606 213 702 213Q754 213 757 149"/>
+      <path d="M575 315C655 315 616 219 712 219Q764 219 767 155"/>
+      <path d="M585 321C665 321 626 225 722 225Q774 225 777 161"/>
+      <path d="M595 327C675 327 636 231 732 231Q784 231 787 167"/>
+      <path d="M605 333C685 333 646 237 742 237Q794 237 797 173"/>
+    </g>
+    <use href="#fork" x="505" y="177" color="#cdf6e9"/>
+    <text x="535" y="195" font-size="17" fill="#cdf6e9">主线</text>
+    <text x="504" y="240" font-size="27" font-weight="640">搜索页提速</text>
+    <text x="505" y="275" font-size="17" fill="#c0e8dc">3 个分支</text>
+    <circle cx="726" cy="228" r="6.5" stroke="#d8f3eb" stroke-width="2" fill="#174d47"/>
+    <g transform="translate(831 43)">
+      <rect width="309" height="104" rx="18" fill="#1c2a39" stroke="#3c4b62"/>
+      <use href="#curve" x="23" y="19" stroke="#aabaff"/>
+      <text x="57" y="36" font-size="16" fill="#b6c5ff">第 2 轮分出</text>
+      <text x="23" y="76" font-size="23" font-weight="580">数据库 · 检查索引</text>
+      <circle cy="52" r="5.5" fill="#1c2a39" stroke="#a3b3f7" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(831 166)">
+      <rect x="-5" y="-5" width="319" height="134" rx="22" fill="#4dc8a7" opacity=".08"/>
+      <rect width="309" height="124" rx="18" fill="#193635" stroke="#6bdabb" stroke-width="1.6"/>
+      <use href="#curve" x="23" y="17" stroke="#88e8cc"/>
+      <text x="57" y="34" font-size="16" fill="#88e8cc">第 3 轮引用</text>
+      <text x="23" y="70" font-size="23" font-weight="600">缓存 · 复用搜索结果</text>
+      <text x="23" y="102" font-size="17" fill="#baebdd">“同一个关键词会重复请求。”</text>
+      <circle cy="62" r="5.5" fill="#193635" stroke="#76e1bf" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(831 309)">
+      <rect width="309" height="104" rx="18" fill="#252e35" stroke="#4a4c50"/>
+      <use href="#curve" x="23" y="19" stroke="#f3b67a"/>
+      <text x="57" y="36" font-size="16" fill="#f7c089">第 5 轮分出</text>
+      <text x="23" y="76" font-size="23" font-weight="580">列表 · 优化渲染</text>
+      <circle cy="52" r="5.5" fill="#252e35" stroke="#ebb37c" stroke-width="2.5"/>
+    </g>
+  </g>
+</svg>

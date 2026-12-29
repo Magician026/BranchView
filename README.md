@@ -1,89 +1,125 @@
+<div align="center">
+
 # 枝图 · BranchView
 
-在 Mac 上按 Codex 项目浏览会话。选一条主线，查看每个分支从哪句话开始，或从任意一张可用的会话卡片继续分叉。
+**一张图，看清 Codex 里的对话分支。**
 
-[下载 Apple Silicon 版](https://github.com/Magician026/BranchView/releases/latest) · [查看划词分支](docs/conversation.png) · [查看分叉详情](docs/inspector.png) · [从源码构建](#从源码构建)
+选中聊过的一句话，从那一轮接着问。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
-  <img src="docs/light.png" alt="城市漫游指南的五条分支，地图、路线和排版三条路径使用不同的连线颜色">
-</picture>
+[![版本 v1.3.0](https://img.shields.io/badge/version-v1.3.0-167567)](https://github.com/Magician026/BranchView/releases/tag/v1.3.0)
+[![macOS 13 及以上](https://img.shields.io/badge/macOS-13%2B-315775)](#安装到-mac)
+[![Apple Silicon](https://img.shields.io/badge/Apple-Silicon-3f5263)](native/Info.plist)
 
-[浅色全景](docs/light.png) · [深色全景](docs/dark.png)　截图均使用虚构的演示数据。
+[下载 Mac 版](https://github.com/Magician026/BranchView/releases/download/v1.3.0/BranchView-1.3.0-macOS-arm64.zip) · [安装指南](#安装到-mac) · [使用演示](#从一句话开出新分支) · [反馈问题](https://github.com/Magician026/BranchView/issues)
 
-## 开始使用
+</div>
 
-1. 在本机用 Codex 桌面端开始一次对话。枝图读取当前用户的 `~/.codex`，没有分支时也可以从已有会话开始。
-2. 使用支持 `compression.zstd` 的 Python 3.14 或更高版本。已在 Apple Silicon Mac 上使用 Homebrew Python 3.15 和 Codex CLI `0.180.0-alpha.5.1` 验证。应用会查找 `/opt/homebrew/bin` 和 `/usr/local/bin` 下的 Python。
-3. 下载 Release 中的 ZIP，解压后打开「枝图.app」。本地构建采用 ad-hoc 签名，没有 Apple 开发者公证。若系统限制下载版运行，可从源码在本机构建。
+![搜索页提速的三条分支。沿着绿色连线，可以找到第 3 轮关于重复请求的原话。](docs/overview.svg)
 
-**自动命名默认开启，会更新符合条件的 Codex 原会话标题。** 命名需要本机运行 Ollama 并已有 `gpt-oss:20b`。如果只想浏览，点左下角「自动命名」关闭开关。没有本机模型也可以浏览分支树。
+上周和 Codex 一起排查搜索页卡顿，开了几条分支。今天想接着查重复请求，侧栏里却只剩「搜索页提速 (2)」「搜索页提速 (3)」。当时是在哪一轮发现的？
 
-## 按项目找到会话
+**枝图** 是一款 macOS 应用。它按 Codex 项目把同一条主线和它的分支画在一起。沿着连线能看到分叉前的原话，点开卡片能读到分支里的第一个问题。
 
-侧栏默认显示「有分支」，每个项目可以单独折叠。点「全部项目」可以只看一个项目。项目名右侧的数字是当前列表中的条目数，主线右侧的数字是它的全部分支数。切到「全部会话」也能找到还没分叉的本机会话。
+## 从一句话开出新分支
 
-枝图优先读取 Codex 保存的项目归属、置顶和排序。旧记录缺少分配信息时，按工作目录匹配最具体的本机项目根目录。明确未分配或无法匹配的会话列入「未归入项目」。如果同一棵树跨了项目，可以从相关项目进入，画布始终保留完整的父子关系。切换筛选不会移动 Codex 中的会话。
+<p align="center">
+  <img src="docs/quoting.gif" width="800" alt="打开搜索页提速的完整对话，选中第 3 轮里关于重复请求的原句，确认后在树上看到新分支。">
+</p>
 
-## 从对话中的一句话分支
+**假设你已经聊到第 5 轮，正在改列表渲染，却想回头试试缓存。**
 
-1. 在主线顶部或卡片详情中打开「完整对话」。左侧目录可以跳转轮次，按 `⌘ F` 查找正文，按回车前往下一个匹配。阅读页展示本机保存的用户与 Codex 文字消息，标出继承自上游的内容和当前分支的起点。工具运行日志和附件原件不在阅读页中展示。
-2. 在同一条消息内选中想追问的原句，或点「引用整条」。点「引用并分支」核对原文、来源和轮次。选中继承的消息时，新分支会挂在这段话最初所在的会话下。
-3. 点「创建并打开」。分支保留到选中轮次结束，后续轮次不会带入。例如选中第 3 轮提问中的一句话，这一轮的回答也会保留。中断或失败的轮次只保留已有记录。尚在进行、缺少可验证轮次的消息可阅读，暂时不能分叉。
-4. 枝图把原句作为引用传给本机 Codex 输入框，等你编辑和发送。一次可选最多 2000 个字。如果桌面端没有出现预填内容，回到新卡片详情点「复制引用」，再到 Codex 粘贴。没有必要再创建一次分支。
+| ① 找到主线 | ② 选中原句 | ③ 到 Codex 继续问 |
+| :--- | :--- | :--- |
+| 在项目下点「搜索页提速」，打开「完整对话」。 | 点目录里的第 3 轮，划选回答中的「同一个关键词会重复请求。」 | 点「引用并分支」，核对轮次后点「创建并打开」。在引用下接着问「缓存多久合适？」 |
 
-![完整对话中的轮次目录与原句引用](docs/conversation.png)
+新分支保留**第 1 到第 3 轮的完整对话**。第 4、5 轮留在原会话里。枝图会尝试把选中的话预填到 Codex 输入框，等你编辑和发送。创建的是 Codex 里可以继续聊的会话，沿用原工作目录，不会创建 Git 工作树。
 
-## 从会话末尾新建分支
+*动图使用虚构会话，模拟创建分支。查看实际界面布局可点 [浅色全景](docs/light.png) · [深色全景](docs/dark.png) · [分支详情](docs/inspector.png) · [完整对话](docs/conversation.png)。*
 
-1. 点击主线或分支卡片，在右侧选择「新建分支」。想创建第一条分支时，先在「全部会话」中选择原对话。
-2. 核对会话名和项目，点「创建并打开」。枝图通过本机 Codex 的 `thread/fork` 从会话末尾创建持久分支，沿用工作目录和上下文，不新建 Git 工作树，也不代发消息。运行中的会话要等回复结束，已归档的会话要先取消归档。
-3. 枝图会选中新分支，并请求 macOS 在 Codex 中打开它。新分支先用编号区分，开启自动命名后，等你发出有区分度的新问题再概括标题。如果桌面端列表没有立刻更新，可在枝图用「在 Codex 打开」再次进入。若创建结果未确认，请先刷新核对，避免重复创建。
+## 安装到 Mac
 
-## 读懂一条分支
+适用于 **Apple Silicon Mac**，构建目标为 macOS 13 及以上。需要本机安装 Codex 桌面端和支持 `compression.zstd` 的 Python 3.14 或更高版本。
 
-- **沿线查看**　墨绿色卡片是主线。直接从主线分出的不同路径有各自的颜色，后续分支沿用该色。悬停卡片，经过的连线会高亮，其他路径淡出。
-- **核对前后两句话**　点击分支卡片，右侧按顺序显示分叉前的原话、分支首问和最近提问。点击父会话名称回到上一级，或点「在 Codex 打开」继续对话。
-- **快速定位**　按 `⌘ F` 搜标题、项目名、命名摘要、分叉原话、首问或最近提问。用方向键在父子和同级间移动，`Esc` 收起详情。左侧可按最近更新或分支数量排序。
-- **调整画布**　大树会自动压缩卡片。拖动空白处平移，按 `+` 或 `-` 缩放，按 `0` 回到全景。工具栏可切换横向和纵向布局。
-- **切换外观**　用侧栏底部的「系统 / 浅色 / 深色」或 macOS 菜单栏的「显示」切换。外观偏好保存在当前用户的 macOS 设置中。默认跟随系统。
+> [!IMPORTANT]
+> **自动命名默认开启，会改动符合条件的 Codex 分支标题。** 它需要本机 Ollama 和 `gpt-oss:20b`。只想看图和创建分支时，无需安装模型。想保留原标题，可以在左下角「自动命名」中关闭开关。
 
-![深色模式下的分叉原话与首问](docs/inspector.png)
+1. 打开 Codex 桌面端，在本机开始一次对话。
+2. 在终端运行 `python3 -I -c "from compression import zstd"`。没有报错即通过。枝图会从 `/opt/homebrew/bin` 和 `/usr/local/bin` 查找 Python。
+3. [下载枝图 v1.3.0](https://github.com/Magician026/BranchView/releases/download/v1.3.0/BranchView-1.3.0-macOS-arm64.zip)，解压并打开 **枝图.app**。升级前请用 `⌘ Q` 退出旧版。
+4. 已有分支会按项目显示。第一次分叉可以切到「全部会话」，点一张卡片，选择「新建分支」从末尾继续。
 
-## 自动命名与恢复
+发布包采用本地 ad-hoc 签名，未经 Apple 公证。可在 [发布页](https://github.com/Magician026/BranchView/releases/tag/v1.3.0) 核对 SHA256。若系统限制运行，可按下方说明从源码构建。
 
-应用运行时约每 25 秒检查一次。关闭窗口后仍会运行，点 Dock 图标可以重新显示窗口。按 `⌘ Q` 退出后暂停，下一次打开时补查。没有添加登录启动项。
+## 分支名怎么来的？
 
-- 只处理能确认的默认编号名，例如「论文图表 (2)」。对于 Codex 中创建的分支，核对父标题、编号事件和时间。对于枝图创建的分支，额外核对创建时记录的标题和事件时间。跳过已归档、手动改过、历史不足或没有新提问的分支。
-- 本机模型只接收摘录，包括分支的首问、最近几次要求和最近回答，以及用于理解指代的父标题、分叉片段和同级标题。请求发往本机 `127.0.0.1:11434`，不会在对话里添加整理消息。
-- 写入前后都通过 Codex app-server 核对标题。标题可能有概括偏差，打开「自动命名」可查看记录、重试或恢复原名。恢复后不再自动修改。也可以在 Codex 里自行重新命名。
+有了新的提问，枝图会用本机模型概括这条分支独有的内容。比如「搜索页提速 (3)」可能变成「缓存 · 复用搜索结果」。
 
-## 数据边界
+- **只改能确认的默认编号名。** 已有和新建分支都会检查。手动改过名、来源不确定、已归档或还没提问的分支会跳过。
+- **可以撤回。** 在「自动命名」里点「恢复原名」，这条分支就会保留原名。你也可以直接在 Codex 里改名。
+- **随应用运行。** 每隔约 25 秒检查一次。关闭窗口后仍在运行，按 `⌘ Q` 退出后暂停。
 
-枝图以只读方式访问本机的项目设置、会话索引、分支元数据和消息记录，包括压缩历史。新建分支、为新分支补充项目归属和改名均通过 Codex app-server 完成。主线和分支按 Codex 保存的关系连接。新版记录提供分叉位置，旧记录按消息编号、发言人和正文逐条比对共同前缀，推断出的分叉点会标明来源。并行代理不会作为独立分支列出，用户从子任务创建的会话会保留来源。
+## 使用提示
 
-数据库和日志不随安装包分发。原名、新名、摘要、创建时的编号记录和恢复状态保存在 `~/Library/Application Support/枝图/titles.json`，其中可能包含私人会话信息。请保留此文件以便恢复原名。应用不另存完整对话。划词分支在此文件中只保存定位信息和内容校验值。创建时会通过本机 `codex://` 链接把选中的原句传给桌面端，只有主动点击「复制引用」才会写入剪贴板。只在云端或其他设备上的会话不会显示。若 Codex 改变本地索引格式、链接参数或命名时序，读取或识别规则可能需要更新。
+<details>
+<summary><strong>怎么在项目里快速找到一条分支？</strong></summary>
 
-## 从源码构建
+点「全部项目」筛选，或点项目名折叠。项目旁的数字表示列表条目数，主线旁的数字表示分支数。枝图优先使用 Codex 保存的项目归属，旧记录缺少分配信息时按工作目录匹配。无法确认的会话放在「未归入项目」。
 
-使用 Apple Silicon Mac 和包含 Swift 编译器的 Xcode Command Line Tools。构建目标为 macOS 13 及以上，实测系统为 macOS 27.0.1。先退出旧版枝图，再在仓库根目录运行以下命令。
+在全景按 `⌘ F` 搜标题、项目、摘要、引用、首问或最近提问。鼠标悬停在卡片上会高亮整个来路。方向键在上下游和同级分支间移动，`+`、`-` 缩放，`0` 回到全景。`Esc` 关闭详情。侧栏底部可以切换浅色、深色或跟随系统。
+
+</details>
+
+<details>
+<summary><strong>划词分支会保留哪些内容？</strong></summary>
+
+Codex 按轮次分叉。即使选中提问里的半句话，这轮回答也会保留。选中继承自上游的文字时，新分支会挂在原话所属的会话下。确认框会显示来源和轮次。
+
+每次可在同一条消息里选取最多 2000 个字。尚在进行或没有可靠轮次的消息只能阅读。中断或失败的轮次会保留已经生成的内容。
+
+如果新分支已创建但没有出现预填文字，点分支详情里的「复制引用」，再到 Codex 粘贴。若创建结果未确认，请先刷新列表，避免重复创建。
+
+</details>
+
+<details>
+<summary><strong>哪些数据会被读取、保存或修改？</strong></summary>
+
+枝图以只读方式读取 `~/.codex` 的本机索引、项目设置和会话记录。阅读页显示用户和 Codex 的文字消息，不含工具日志和附件原件。只在其他设备或云端的对话不会显示。旧会话缺少分叉标记时，枝图会比对共同消息，并标注推断来源。
+
+新建分支、为新分支补充项目归属和改名都通过 Codex app-server 完成。选中的原句通过本机 `codex://` 链接传给 Codex。自动命名会把必要的会话摘录和相关标题发给本机 Ollama（`127.0.0.1:11434`），不会向对话插入整理消息。
+
+`~/Library/Application Support/枝图/titles.json` 保存原名、新名、摘要、恢复状态和引用定位信息。它可能包含私人信息，请妥善保留，不要附在公开 Issue 中。枝图不另存完整对话。
+
+</details>
+
+<details>
+<summary><strong>怎么从源码构建和运行测试？</strong></summary>
+
+需要 Apple Silicon Mac、带 Swift 编译器的 Xcode Command Line Tools 和上述 Python 环境。先退出旧版，再运行以下命令。
 
 ```sh
+git clone https://github.com/Magician026/BranchView.git
+cd BranchView
 python3 -I -c "from compression import zstd"
 python3 -B -m unittest discover -s tests -v
 ./build.sh
 open ../枝图.app
 ```
 
-可用 `BRANCHVIEW_OUTPUT` 指定输出目录。前端测试使用 Node.js 和 Playwright，仅加载虚构数据。将 `CHROME_PATH` 指向本机 Chromium 可执行文件，或使用 Playwright 已安装的 Chromium。
+设置 `BRANCHVIEW_OUTPUT` 可以指定应用输出目录。已在 macOS 27.0.1、Python 3.15 和 Codex CLI `0.180.0-alpha.5.1` 上验证。Codex 的本地索引和接口可能随版本变化。
+
+前端测试需要 Node.js、Playwright 和 Chromium。将 `CHROME_PATH` 指向本机 Chromium 可执行文件，或使用 Playwright 已安装的 Chromium。
 
 ```sh
 npm install --no-save --no-package-lock playwright-core@1.59.1
 node tests/ui-smoke.cjs
 ```
 
-如已安装兼容版本的 Codex CLI，可运行 `BRANCHVIEW_FORK_TEST=1 python3 -B -m unittest discover -s tests -v`。集成测试在临时 `CODEX_HOME` 内创建合成会话并连续分叉两次，核对重启后的会话列表、分叉关系、标题与项目。测试会拦截桌面跳转，不发起模型对话。
+如已安装兼容的 Codex CLI，可执行 `BRANCHVIEW_FORK_TEST=1 python3 -B -m unittest discover -s tests -v`。此测试在独立的临时 `CODEX_HOME` 中创建合成会话并连续分叉，拦截桌面跳转，不发起模型对话。
 
-`reader.py` 读取项目与分叉，`naming.py` 识别默认名并调用本机模型，`codex_api.py` 处理分叉与标题读写，`server.py` 负责轮询、创建与恢复。界面在 `web/`，原生窗口在 `native/`。
+</details>
 
-树形浏览的想法来自 [KnowledgeFlow](https://github.com/whatoas/KnowledgeFlow)。枝图独立实现了 Codex 数据读取、macOS 窗口和自动命名。
+## 反馈与致谢
+
+发现分叉位置不对、会话缺失或标题异常，欢迎[提交 Issue](https://github.com/Magician026/BranchView/issues/new)。请附上枝图和 Codex 的版本、复现步骤及错误提示。截图请先遮住项目名、路径和私人对话。
+
+树形浏览的灵感来自 [KnowledgeFlow](https://github.com/whatoas/KnowledgeFlow)。枝图独立实现了 Codex 会话读取、分支创建和自动命名。
