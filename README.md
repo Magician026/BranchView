@@ -6,46 +6,58 @@ English | [简体中文](README.zh-CN.md)
 
 **See every Codex conversation branch in one tree.**
 
-Find where a branch came from, read the inherited context, and fork from a selected sentence.
+Find the sentence that started a branch. Quote an earlier reply to try a different approach.
+
+Native Swift shell · 15 MB ZIP · No Python setup · Local, read-only browsing · Opt-in local AI naming
 
 [![version](https://img.shields.io/badge/version-v1.4.0-167567)](https://github.com/Magician026/BranchView/releases/tag/v1.4.0)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-315775)](#install)
 [![Apple Silicon](https://img.shields.io/badge/Apple-Silicon-3f5263)](native/Info.plist)
+[![Tests](https://github.com/Magician026/BranchView/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Magician026/BranchView/actions/workflows/test.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-167567)](LICENSE)
 
-[Try the live demo](https://magician026.github.io/BranchView/) · [Download v1.4.0](https://github.com/Magician026/BranchView/releases/tag/v1.4.0) · [Report a bug](https://github.com/Magician026/BranchView/issues/new/choose)
+[Try the live demo](https://magician026.github.io/BranchView/?lang=en) · [Download v1.4.0](https://github.com/Magician026/BranchView/releases/tag/v1.4.0) · [Report a bug](https://github.com/Magician026/BranchView/issues/new/choose)
 
 </div>
 
+Was it *Faster search (2)* or *Faster search (3)* where you tried caching? Follow the branch back to “We send the same query twice.”
+
 ![Trace a cache experiment back to the words that started it](docs/overview.en.svg)
-
-Was it *Faster search (2)* or *Faster search (3)* where you tried caching? BranchView groups your chats by Codex project and shows the words that led to each fork. Follow the line back to “We send the same query twice.”
-
-## Try it in your browser
-
-[Explore a sample project](https://magician026.github.io/BranchView/). It contains fictional conversations only. Click **Try quote-to-fork** to start with a selected sentence. Preview the new branch, then reload to reset it. Nothing is installed, and no local Codex data is read. Use `?lang=zh` for the Chinese demo.
-
-## What it does
-
-- Shows roots, descendants, sibling branches, and the source turn when it can be verified.
-- Groups conversations by the project Codex assigns to them, with an unassigned group when the project cannot be confirmed.
-- Opens a full local transcript and preserves all turns through the selected fork point.
-- Lets you select text from one completed turn and create a Codex branch with that text ready to edit and send.
-- Creates a branch from the end of a conversation when you need to continue with the existing context.
-- Uses a light theme, dark theme, or the macOS appearance setting. The interface is available in English and Simplified Chinese.
-- Can optionally summarize branch-only content with a local Ollama model or another loopback OpenAI-compatible endpoint. Automatic naming is off by default.
 
 ## Quote a turn and fork
 
-Suppose you’re five turns into a chat about performance. Open **Full conversation**, select “We send the same query twice” in turn 3 and choose **Quote and fork**. Confirm the source and open the new chat in Codex.
+**Go back to turn 3 without losing turns 4 and 5.** Watch the 13-second demo with fictional chats.
 
-**The fork keeps turns 1–3, including the entire third reply.** Turns 4 and 5 stay in the original chat. The new thread uses the same working directory without creating a Git worktree. BranchView tries to prefill the quote. Edit it and send it yourself. If the draft is missing, copy the quote from the branch details.
+https://github.com/user-attachments/assets/dd958066-00d6-45a3-8a56-90fd1a963cc0
 
-Select up to 2,000 characters within one message. Inherited text forks from the conversation that owns it. Active turns and turns without reliable IDs are view-only. If confirmation times out, refresh before trying again.
+1. Open **Full conversation**. In turn 3, select “We send the same query twice.”
+2. Choose **Quote and fork** and check the source turn.
+3. Click **Preview fork** in the [browser demo](https://magician026.github.io/BranchView/?lang=en) or **Create and open** in the Mac app.
 
-[Try this example in your browser →](https://magician026.github.io/BranchView/?lang=en)
+The new branch keeps turns 1–3, including the full third reply. Turns 4 and 5 stay in the original chat. In Codex, edit the quoted text and send it when you’re ready.
 
-These screenshots show the app interface with fictional conversations.
+<details>
+<summary>What gets copied, and what if the quote is missing?</summary>
+
+- Select up to 2,000 characters in a single message. Inherited text forks from the conversation that owns it.
+- Active turns and turns without reliable IDs are view-only. If confirmation times out, refresh before trying again.
+- The new thread uses the same working directory. BranchView does not create a Git worktree.
+- If Codex opens without the draft, copy the quote from the branch details.
+
+</details>
+
+## Try it in your browser
+
+[Open the interactive demo](https://magician026.github.io/BranchView/?lang=en) and click **Try quote-to-fork** to jump to the selected sentence. It uses fictional chats, never reads your local Codex data, and resets on reload. [中文版演示](https://magician026.github.io/BranchView/?lang=zh)
+
+## What it does
+
+- **Browse by project.** See the main thread, siblings and descendants. Chats without a confirmed project stay in an unassigned group.
+- **Trace a fork.** Read the full conversation and find the turn where the paths split. Inferred fork points are marked.
+- **Continue in Codex.** Start from a quote or the end of a thread. Both work without a model.
+- **Make branches easier to find.** Turn on [local AI naming](#automatic-naming) to replace numbered defaults.
+
+The interface supports English and Simplified Chinese, with light, dark and system themes. Screenshots use fictional chats.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dark.en.png">
@@ -53,7 +65,7 @@ These screenshots show the app interface with fictional conversations.
   <img src="docs/light.en.png" alt="BranchView in a light theme">
 </picture>
 
-More views are available in [dark theme](docs/dark.en.png), [branch details](docs/inspector.en.png), and [full conversation](docs/conversation.en.png). Chinese screenshots are available as [light](docs/light.png) and [dark](docs/dark.png).
+[Dark theme](docs/dark.en.png) · [Branch details](docs/inspector.en.png) · [Full conversation](docs/conversation.en.png) · [中文截图](README.zh-CN.md#从一句话开出新分支)
 
 ## Install
 
@@ -79,15 +91,35 @@ xattr -dr com.apple.quarantine /Applications/BranchView.app
 
 ## Automatic naming
 
-**Off by default, including upgrades from v1.3.** Browsing and forking need no model. Open **Auto naming** in the sidebar, select a service and installed model, choose a language and turn on the switch. By default, the new requests in each branch determine English or Chinese. You can override that choice.
+**Off by default**, including upgrades from v1.3. Browsing and forking work without AI.
 
-Once enabled, BranchView **renames existing and future branches in Codex**, for example *Search cache · Reuse results*. It checks the title history and skips manual edits, uncertain matches, archived chats and branches without a new question. Restore an original title in the naming history to keep it permanently. Closing the window leaves the watcher running. Quit with `⌘ Q` to stop it.
+Open [**Auto naming**](docs/naming.en.png) in the sidebar, choose a local service and an installed model, then switch it on. Titles follow the language of new questions in each branch. You can also choose English or Simplified Chinese explicitly.
 
-Use Ollama at `http://127.0.0.1:11434` or an OpenAI-compatible local server such as `http://127.0.0.1:1234/v1`. BranchView sends relevant excerpts and related titles to that loopback HTTP service. Choose a model that runs locally and check that your server does not forward requests to a cloud model.
+| In Codex | What happens |
+| --- | --- |
+| Confirmed default title | Existing and future branches can be renamed, e.g. *Faster search (2)* → *Search cache · Reuse results*. |
+| Manual or uncertain title | Stays as it is. Archived chats and branches without a new question are also skipped. |
+| Restored title | Choose **Restore and keep** in the naming history to prevent future renaming. |
+
+**To stop automatic naming**, turn it off or quit with `⌘ Q`. Closing the window keeps it running.
+
+<details>
+<summary>Local models and the data they receive</summary>
+
+Choose Ollama at `http://127.0.0.1:11434` or an OpenAI-compatible local server such as `http://127.0.0.1:1234/v1`. BranchView sends relevant excerpts and related titles to the selected loopback service. Check that the model runs locally and the server does not forward requests to a cloud service.
+
+</details>
 
 ## Navigation
 
-Use `⌘ F` to search projects, titles and quotes, arrow keys to follow the tree, `+` and `-` to zoom, `0` to fit and `Esc` to dismiss details. Change the theme and language at the bottom of the sidebar. If an older fork lacks an explicit marker, BranchView compares shared messages and labels the inferred source.
+| Shortcut | Action |
+| --- | --- |
+| `⌘ F` | Search projects, titles and quotes |
+| Arrow keys | Follow the tree |
+| `+` / `-` / `0` | Zoom in, zoom out or fit the tree |
+| `Esc` | Dismiss details |
+
+Change the theme and language at the bottom of the sidebar. For older forks without an explicit marker, BranchView compares shared messages to infer the source.
 
 ## Privacy and data boundaries
 
@@ -99,7 +131,7 @@ BranchView stores naming history and quote locations in `~/Library/Application S
 
 ## Build and test
 
-Source builds need an Apple Silicon Mac, Xcode Command Line Tools and Python 3.14+ with `compression.zstd`.
+[GitHub Actions](https://github.com/Magician026/BranchView/actions/workflows/test.yml) runs the offline Python tests on pushes and pull requests. Source builds need an Apple Silicon Mac, Xcode Command Line Tools and Python 3.14+ with `compression.zstd`.
 
 ```sh
 git clone https://github.com/Magician026/BranchView.git
