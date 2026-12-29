@@ -8,6 +8,7 @@ history projection supplies the messages needed for the branch preview.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import time
 from contextlib import closing
@@ -88,15 +89,68 @@ class Reader:
         except (OSError, ValueError):
             return {}
 
-    @staticmethod
-    def _project_name(row: sqlite3.Row, projects: dict[str, str]) -> str:
-        project_id = row["project_id"]
-        if project_id and project_id in projects:
-            return projects[project_id]
-        cwd = row["cwd"] or ""
-        return Path(cwd).name if cwd else ""
+    def _global_projects(self) -> tuple[dict[str, dict[str, Any]], dict[str, str], dict[str, dict[str, str]], set[str], list[str], list[str]]:
+        """Read the desktop sidebar's project assignment cache, if present.
 
-    def _rows(self) -> tuple[dict[str, sqlite3.Row], dict[str, str]]:
+        ``state_5.sqlite`` contains the current app-server IDs while the
+        desktop cache still stores the older ``local-*`` IDs.  The migration
+        map is therefore part of the read path.  This file is optional and is
+        treated as untrusted input because older desktop versions wrote a
+        partial or malformed JSON file during upgrades.
+        """
+        data: dict[str, Any] = {}
+        active_state = self.home / ".codex-global-state.sqlite"
+        try:
+            with closing(_connect(active_state)) as db:
+                keys = ("local-projects", "app-server-project-id-by-legacy-project-id-by-host",
+                        "thread-project-assignments", "projectless-thread-ids", "project-order",
+                        "pinned-project-ids")
+                for key in keys:
+                    item = db.execute("SELECT value FROM settings WHERE scope='global' AND key=?", (key,)).fetchone()
+                    if item:
+                        try:
+                            data[key] = json.loads(item[0])
+                        except (TypeError, ValueError):
+                            pass
+        except (OSError, sqlite3.Error):
+            pass
+        if not data:
+            path = self.home / ".codex-global-state.json"
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, TypeError, ValueError):
+                return {}, {}, {}, set(), [], []
+        if not isinstance(data, dict):
+            return {}, {}, {}, set(), [], []
+        local = data.get("local-projects")
+        local = local if isinstance(local, dict) else {}
+        migration = data.get("app-server-project-id-by-legacy-project-id-by-host")
+        if isinstance(migration, dict):
+            host_key = "local:" + str(self.home.resolve())
+            migration = migration.get(host_key, migration.get("local", {}))
+            if not isinstance(migration, dict):
+                migration = {}
+        else:
+            migration = {}
+        assignments = data.get("thread-project-assignments")
+        assignments = assignments if isinstance(assignments, dict) else {}
+        clean_assignments: dict[str, dict[str, str]] = {}
+        for thread_id, value in assignments.items():
+            if not isinstance(thread_id, str) or not isinstance(value, dict):
+                continue
+            kind, project_id = value.get("projectKind"), value.get("projectId")
+            if isinstance(kind, str) and isinstance(project_id, str):
+                clean_assignments[thread_id] = {"projectKind": kind, "projectId": project_id}
+        projectless = data.get("projectless-thread-ids")
+        projectless = {x for x in projectless if isinstance(x, str)} if isinstance(projectless, list) else set()
+        order = data.get("project-order")
+        order = [x for x in order if isinstance(x, str)] if isinstance(order, list) else []
+        pinned = data.get("pinned-project-ids")
+        pinned = [x for x in pinned if isinstance(x, str)] if isinstance(pinned, list) else []
+        return local, {str(k): str(v) for k, v in migration.items()
+                       if isinstance(k, str) and isinstance(v, str)}, clean_assignments, projectless, order, pinned
+
+    def _rows(self) -> tuple[dict[str, sqlite3.Row], dict[str, dict[str, Any]], dict[str, str], dict[str, dict[str, str]], set[str]]:
         with closing(_connect(self.state_path)) as db:
             db.row_factory = sqlite3.Row
             rows = db.execute(
@@ -104,11 +158,74 @@ class Reader:
                 "archived, attached_thread_parent_id, cwd, project_id FROM threads "
                 """WHERE source IN ('cli','vscode','{"custom":"atlas"}','{"custom":"chatgpt"}')"""
             ).fetchall()
+            project_columns = {row[1] for row in db.execute("PRAGMA table_info(projects)")}
+            position = ", position" if "position" in project_columns else ", NULL AS position"
             projects = {
-                row["id"]: row["name"]
-                for row in db.execute("SELECT id, name FROM projects")
+                row["id"]: {"name": row["name"], "position": row["position"], "roots": []}
+                for row in db.execute("SELECT id, name" + position + " FROM projects")
             }
-        return {row["id"]: row for row in rows}, projects
+            if {"project_id", "path"} <= {row[1] for row in db.execute("PRAGMA table_info(project_roots)")}:
+                for project_id, path in db.execute("SELECT project_id, path FROM project_roots"):
+                    if project_id in projects and isinstance(path, str):
+                        projects[project_id]["roots"].append(path)
+        local, migration, assignments, projectless, order, pinned = self._global_projects()
+        # Only current SQLite IDs are authoritative.  An old local project
+        # which disappeared during migration must not reappear as a duplicate.
+        migration = {legacy: current for legacy, current in migration.items() if current in projects}
+        # Preserve sidebar names and roots for currently migrated projects.
+        for legacy_id, value in local.items():
+            if not isinstance(value, dict):
+                continue
+            current_id = migration.get(legacy_id, legacy_id)
+            if current_id in projects and not projects[current_id].get("roots") and isinstance(value.get("rootPaths"), list):
+                projects[current_id]["roots"] = [x for x in value["rootPaths"] if isinstance(x, str)]
+        canonical_order = []
+        for legacy_id in pinned + order:
+            current_id = migration.get(legacy_id, legacy_id)
+            if current_id in projects and current_id not in canonical_order:
+                canonical_order.append(current_id)
+        remaining = sorted((x for x in projects if x not in canonical_order),
+                           key=lambda x: (projects[x].get("position") is None,
+                                          projects[x].get("position") if projects[x].get("position") is not None else 10**9, x))
+        for index, project_id in enumerate(canonical_order + remaining, 1):
+            projects[project_id]["position"] = index
+        return {row["id"]: row for row in rows}, projects, migration, assignments, projectless
+
+    @staticmethod
+    def _path_matches(cwd: Any, root: Any) -> bool:
+        if not isinstance(cwd, str) or not isinstance(root, str) or not cwd or not root:
+            return False
+        try:
+            cwd_path, root_path = os.path.normpath(cwd), os.path.normpath(root)
+            return os.path.commonpath((cwd_path, root_path)) == root_path
+        except (OSError, ValueError):
+            return False
+
+    @classmethod
+    def _project_for(cls, row, projects, migration, assignments, projectless):
+        """Return the Codex project metadata without exposing its filesystem root."""
+        thread_id = row["id"]
+        unassigned = ("", "", 10**9)
+        explicit = assignments.get(thread_id, {})
+        if not row["project_id"] and (thread_id in projectless or explicit.get("projectKind", "local") != "local"):
+            return unassigned
+        project_id = row["project_id"] or explicit.get("projectId")
+        if project_id:
+            project_id = migration.get(project_id, project_id)
+            if project_id not in projects:
+                return unassigned
+        else:
+            candidates = []
+            for candidate_id, info in projects.items():
+                roots = info.get("roots", [])
+                matching = [root for root in roots if cls._path_matches(row["cwd"], root)]
+                if matching:
+                    candidates.append((max(len(os.path.normpath(x)) for x in matching), info.get("position"), candidate_id))
+            if not candidates:
+                return unassigned
+            project_id = min(candidates, key=lambda item: (-item[0], item[1]))[2]
+        info = projects[project_id]
+        return str(info.get("name") or ""), str(project_id), info["position"]
 
     def _messages(self, thread_ids: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
         ids = list(dict.fromkeys(thread_ids))
@@ -202,8 +319,8 @@ class Reader:
             shared = original
         return (shared, "shared") if shared else (None, "unknown")
 
-    def scan(self) -> list[dict[str, Any]]:
-        rows, projects = self._rows()
+    def scan(self, include_standalone: bool = False) -> list[dict[str, Any]]:
+        rows, projects, migration, assignments, projectless = self._rows()
         meta: dict[str, dict[str, Any]] = {}
         parent_of: dict[str, str] = {}
         for thread_id, row in rows.items():
@@ -214,6 +331,8 @@ class Reader:
                 parent_of[thread_id] = str(parent)
         # A missing parent remains visible as a placeholder. Never invent an anchor.
         family = set(parent_of) | set(parent_of.values())
+        if include_standalone:
+            family.update(thread_id for thread_id, row in rows.items() if not row["archived"])
         # Include a non-interactive source only if a real desktop fork points
         # straight to it. Do not promote automatic agents to separate branches.
         absent = family - rows.keys()
@@ -276,13 +395,17 @@ class Reader:
                 created = updated = 0
                 archived = False
                 project = ""
+                project_id = ""
+                project_position = 10**9
             else:
                 title = row["title"] or ""
                 name = row["name"] or ""
                 created = int(row["created_at"] or 0)
                 updated = int(row["updated_at"] or 0)
                 archived = bool(row["archived"])
-                project = self._project_name(row, projects)
+                project, project_id, project_position = self._project_for(
+                    row, projects, migration, assignments, projectless
+                )
             fork_turn = 0
             if fork:
                 fork_turn = sum(m["role"] == "user" for m in fork_context if m["ordinal"] <= fork["ordinal"])
@@ -298,6 +421,8 @@ class Reader:
                     "updated": updated,
                     "archived": archived,
                     "project": project,
+                    "projectId": project_id,
+                    "projectPosition": project_position,
                     "fork": fork["text"] if fork else "",
                     "forkRole": fork["role"] if fork else "",
                     "forkTurn": fork_turn,

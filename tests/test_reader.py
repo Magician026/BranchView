@@ -129,3 +129,63 @@ class ReaderTests(unittest.TestCase):
         anchor, method = Reader._fork_message(parent,branch,None)
         self.assertEqual(method,"shared")
         self.assertEqual(anchor["text"],"采用同一指标。")
+
+    def test_projects_use_active_sidebar_assignments_and_specific_roots(self):
+        with TemporaryDirectory() as folder:
+            tmp_path = Path(folder)
+            _db(
+                tmp_path / "state_5.sqlite",
+                """CREATE TABLE threads (
+                  id TEXT PRIMARY KEY, rollout_path TEXT, name TEXT, title TEXT,
+                  first_user_message TEXT, created_at INTEGER, updated_at INTEGER,
+                  source TEXT, cwd TEXT, archived INTEGER, project_id TEXT,
+                  attached_thread_parent_id TEXT
+                ); CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT, position INTEGER);
+                CREATE TABLE project_roots (project_id TEXT, position INTEGER, path TEXT);""",
+                [
+                    ("parent", "", "", "Parent", "", 1, 4, "vscode", "/workspace/a/sub", 0, None, None),
+                    ("child", str(tmp_path / "child.jsonl"), "", "Child", "", 2, 3, "vscode", "/workspace/a/sub", 0, None, None),
+                    ("solo", "", "", "Solo", "", 3, 4, "vscode", "/workspace/other", 0, None, None),
+                ],
+            )
+            with closing(sqlite3.connect(tmp_path / "state_5.sqlite")) as db, db:
+                db.executemany("INSERT INTO projects VALUES (?,?,?)", [("server-a", "Alpha", 1), ("server-b", "Beta", 2)])
+                db.executemany("INSERT INTO project_roots VALUES (?,?,?)", [("server-a", 0, "/workspace/a"), ("server-b", 0, "/workspace")])
+            (tmp_path / "child.jsonl").write_text(json.dumps({"payload": {"forked_from_id": "parent"}}) + "\n")
+            with closing(sqlite3.connect(tmp_path / ".codex-global-state.sqlite")) as db, db:
+                db.execute("CREATE TABLE settings (scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(scope,key))")
+                db.execute("INSERT INTO settings VALUES (?,?,?)", ("global", "app-server-project-id-by-legacy-project-id-by-host", json.dumps({"local": {"old-beta": "server-b"}})))
+                db.execute("INSERT INTO settings VALUES (?,?,?)", ("global", "thread-project-assignments", json.dumps({"child": {"projectKind": "local", "projectId": "old-beta"}})))
+            rows = {row["id"]: row for row in Reader(tmp_path).scan(include_standalone=True)}
+            self.assertEqual((rows["parent"]["project"], rows["parent"]["projectId"], rows["parent"]["projectPosition"]), ("Alpha", "server-a", 1))
+            self.assertEqual((rows["child"]["project"], rows["child"]["projectId"]), ("Beta", "server-b"))
+            self.assertEqual(rows["solo"]["projectId"], "server-b")
+            with closing(sqlite3.connect(tmp_path / ".codex-global-state.sqlite")) as db, db:
+                db.execute("UPDATE settings SET value=? WHERE key=?", (
+                    json.dumps({"local:" + str(tmp_path.resolve()): {"old-beta": "server-b"}}),
+                    "app-server-project-id-by-legacy-project-id-by-host"))
+                db.executemany("INSERT INTO settings VALUES ('global',?,?)", [
+                    ("pinned-project-ids", '["old-beta"]'),
+                    ("projectless-thread-ids", '["solo"]'),
+                    ("project-order", '["server-a","old-beta"]')])
+            updated = {r["id"]:r for r in Reader(tmp_path).scan(True)}
+            self.assertEqual(updated["child"]["projectPosition"], 1)
+            self.assertEqual(updated["parent"]["projectPosition"], 2)
+            self.assertEqual(updated["solo"]["projectId"], "")
+            with closing(sqlite3.connect(tmp_path / "state_5.sqlite")) as db, db:
+                db.execute("UPDATE threads SET archived=1 WHERE id in ('solo', 'child')")
+            self.assertEqual({r["id"] for r in Reader(tmp_path).scan(True)}, {"parent","child"})
+
+    def test_default_scan_omits_standalone_conversations(self):
+        with TemporaryDirectory() as folder:
+            tmp_path = Path(folder)
+            _db(tmp_path / "state_5.sqlite", """CREATE TABLE threads (
+              id TEXT PRIMARY KEY, rollout_path TEXT, name TEXT, title TEXT,
+              first_user_message TEXT, created_at INTEGER, updated_at INTEGER,
+              source TEXT, cwd TEXT, archived INTEGER, project_id TEXT,
+              attached_thread_parent_id TEXT
+            ); CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);""", [
+                ("solo", "", "", "Solo", "", 1, 2, "vscode", "/tmp", 0, None, None),
+            ])
+            self.assertEqual(Reader(tmp_path).scan(), [])
+            self.assertEqual([row["id"] for row in Reader(tmp_path).scan(include_standalone=True)], ["solo"])

@@ -52,6 +52,10 @@ class RenameVerificationError(CodexApiError):
     """Codex acknowledged a rename but its subsequent read disagreed."""
 
 
+class ForkVerificationError(CodexApiError):
+    """Codex created a fork whose metadata could not be verified."""
+
+
 def thread_url(thread_id: str) -> str:
     """Return the deep link understood by the Codex desktop app."""
 
@@ -232,6 +236,129 @@ def _thread_name(thread: dict[str, Any]) -> str | None:
     if value is None:
         return None
     return str(value)
+
+
+def _thread_id(thread: dict[str, Any]) -> str:
+    value = thread.get("id")
+    if not isinstance(value, str) or not value.strip():
+        raise ForkVerificationError("Codex 返回的分支没有有效 ID")
+    return value.strip()
+
+
+def _project_id(thread: dict[str, Any]) -> str:
+    value = thread.get("projectId")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _safe_fork_warning(kind: str) -> str:
+    """Keep app-server details out of user-facing toasts and logs."""
+    return {
+        "source": "分支已创建，但来源暂未核对，请刷新后核查。",
+        "title": "分支已创建，但标题未确认，请刷新后核查。",
+        "project": "分支已创建，但项目归属未确认，请刷新后核查。",
+    }[kind]
+
+
+def fork_thread(
+    thread_id: str,
+    default_name: str,
+    project_id: str = "",
+    *,
+    home: Path | None = None,
+) -> dict[str, Any]:
+    """Create one persistent fork at the source thread's latest turn.
+
+    The app-server owns fork creation and project inheritance.  This function
+    performs one fork request only, so a timeout is surfaced instead of being
+    retried into a second real conversation.  The returned ID remains useful
+    when a later, best-effort title or project update cannot be confirmed.
+    """
+    if not isinstance(thread_id, str) or not thread_id.strip():
+        raise ValueError("thread_id must be a non-empty string")
+    if not isinstance(default_name, str) or not default_name.strip():
+        raise ValueError("default_name must not be empty")
+    if not isinstance(project_id, str):
+        raise TypeError("project_id must be a string")
+    source_id = thread_id.strip()
+    requested_name = default_name.strip()
+    requested_project = project_id.strip()
+    warning = ""
+    numbered = False
+
+    with _AppServer(home, 18.0) as server:
+        source = _thread_from_response(
+            server.call("thread/read", {"threadId": source_id, "includeTurns": False})
+        )
+        if _thread_id(source) != source_id:
+            raise ForkVerificationError("Codex 返回的源会话与所选会话不一致，请刷新后重试")
+        source_project = _project_id(source)
+        fork_response = server.call("thread/fork", {
+            "threadId": source_id,
+            "deferGoalContinuation": True,
+            "ephemeral": False,
+            "excludeTurns": True,
+            "attachToSource": False,
+        })
+        child = _thread_from_response(fork_response)
+        child_id = _thread_id(child)
+        if child_id == source_id:
+            raise ForkVerificationError("Codex 返回的分支 ID 与源会话相同，请刷新后核查")
+        fork_parent = child.get("forkedFromId")
+        try:
+            verification_response = server.call(
+                "thread/read", {"threadId": child_id, "includeTurns": False}
+            )
+        except CodexApiError:
+            # A just-created thread can lag one projection read. The fork
+            # response itself is sufficient only when it already carries the
+            # exact source relation.
+            if fork_parent != source_id:
+                raise ForkVerificationError("Codex 未确认新分支来源，请刷新后核查")
+            warning = _safe_fork_warning("source")
+        else:
+            verified = _thread_from_response(verification_response)
+            if _thread_id(verified) != child_id:
+                raise ForkVerificationError("Codex 返回的分支 ID 与新会话不一致，请刷新后核查")
+            if verified.get("forkedFromId") != source_id:
+                raise ForkVerificationError("Codex 返回的分支来源与所选会话不一致")
+            child = verified
+
+        current_name = _thread_name(child)
+        inherited_names = {name for name in (_thread_name(source),) if name}
+        if current_name in (None, "") or current_name in inherited_names:
+            try:
+                server.call("thread/name/set", {"threadId": child_id, "name": requested_name})
+                named = _thread_from_response(
+                    server.call("thread/read", {"threadId": child_id, "includeTurns": False})
+                )
+                if _thread_name(named) != requested_name:
+                    raise ForkVerificationError("Codex 未确认新分支标题")
+                numbered = True
+            except (CodexApiError, ValueError):
+                warning = warning or _safe_fork_warning("title")
+        elif current_name != requested_name:
+            warning = warning or "分支已创建，Codex 已有自定义标题，已保留原标题。"
+
+        # A fork normally inherits its source project's canonical ID.  Older
+        # app-server projections can leave it blank, so fill it only when the
+        # caller supplied a known local project ID and verify the write.
+        child_project = _project_id(child)
+        if source_project and child_project and child_project != source_project:
+            warning = warning or "分支已创建，但项目归属与源会话不同，已保留 Codex 的归属。"
+        project_to_assign = source_project or requested_project
+        if project_to_assign and not child_project:
+            try:
+                server.call("thread/metadata/update", {
+                    "threadId": child_id, "projectId": project_to_assign,
+                })
+                assigned = _thread_from_response(
+                    server.call("thread/read", {"threadId": child_id, "includeTurns": False})
+                )
+                if _project_id(assigned) != project_to_assign:
+                    raise ForkVerificationError("Codex 未确认项目归属")
+            except (CodexApiError, ValueError):
+                warning = warning or _safe_fork_warning("project")
+    return {"id": child_id, "numbered": numbered, "warning": warning}
 
 
 def rename(

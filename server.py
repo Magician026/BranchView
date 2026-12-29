@@ -32,7 +32,18 @@ def display(row):
     return row["name"] or row["title"].strip()[:100] or "未命名对话"
 
 
-def status(row, history, record, now):
+def known_default(row, history, receipt):
+    # App-server forks of untitled parents may have a single name event.
+    # Trust only the exact event sequence we witnessed before opening Codex.
+    if receipt:
+        entries = history.get(row["id"], [])
+        return (row["parent"] == receipt["parent"] and row["name"] == receipt["name"]
+                and bool(entries) and entries[-1][1] == row["name"]
+                and [at for at, _ in entries] == receipt["times"])
+    return naming.is_default(row, history)
+
+
+def status(row, history, record, now, receipt=None):
     if not row["parent"]:
         return "root"
     if record:
@@ -42,7 +53,7 @@ def status(row, history, record, now):
             return "restored"
         if record.get("stage") == "applied" or record.get("stage") == "restored":
             return "keep"
-    if row["archived"] or not naming.is_default(row, history):
+    if row["archived"] or not known_default(row, history, receipt):
         return "keep"
     if (not row["count"] or row["active"] or now - row["updated"] < 12
             or row.get("forkConfidence") == "unknown"):
@@ -85,7 +96,7 @@ class BranchService:
 
     def refresh(self):
         with self.lock:
-            rows = {r["id"]: r for r in self.reader.scan()}
+            rows = {r["id"]: r for r in self.reader.scan(include_standalone=True)}
             problem = ""
             try:
                 history = naming.title_history(self.home)
@@ -101,13 +112,16 @@ class BranchService:
     def current(self, row):
         if row["id"] == self.busy:
             return "busy"
-        return status(row, self.history, self.state["records"].get(row["id"]), time.time())
+        return status(row, self.history, self.state["records"].get(row["id"]), time.time(),
+                      self.state.get("forkDefaults", {}).get(row["id"]))
 
     def public(self, row):
         data = {k: row[k] for k in (
             "id", "parent", "created", "updated", "archived", "project",
             "forkRole", "forkTurn", "forkConfidence", "count", "active")}
         data["title"] = display(row)
+        data["projectId"] = row.get("projectId", "")
+        data["projectPosition"] = row.get("projectPosition", 0)
         data["missing"] = row.get("missing", False)
         data["agentSource"] = row.get("agentSource", False)
         data["first"] = row["first"][:600]
@@ -138,7 +152,8 @@ class BranchService:
             tid = row["id"]
             prior = self.state["records"].get(tid)
             fresh = naming.title_history(self.home)
-            if status(row, fresh, prior, time.time()) != "default":
+            receipt = self.state.get("forkDefaults", {}).get(tid)
+            if status(row, fresh, prior, time.time(), receipt) != "default":
                 return False
             with closing(sqlite3.connect((self.home / "state_5.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
                 live = db.execute("SELECT name, updated_at, archived FROM threads WHERE id=?", (tid,)).fetchone()
@@ -220,6 +235,64 @@ class BranchService:
                 self.problem = f"暂时无法更新本机索引（{type(exc).__name__}）。请确认 Codex 已启动，再刷新。"
             self.wake.wait(25)
 
+    @staticmethod
+    def open_thread(tid):
+        url = codex_api.thread_url(str(uuid.UUID(tid)))
+        subprocess.run(["/usr/bin/open", url], check=True, timeout=6, capture_output=True)
+
+    def fork(self, tid):
+        # The caller holds the same lock as the automatic naming worker.
+        self.refresh()
+        row = self.rows.get(tid)
+        if not row or row.get("missing") or row["archived"]:
+            raise ValueError("会话已归档或不在本机，无法新建分支。")
+        if row["active"]:
+            raise ValueError("这条会话还在运行，等回复结束后再分叉。")
+        parent_name = display(row)
+        default_base = parent_name
+        if known_default(row, self.history, self.state.get("forkDefaults", {}).get(tid)):
+            default_base = parent_name.rsplit(" (", 1)[0]
+        used = {display(r) for r in self.rows.values()}
+        used.update(rec.get("old") for rec in self.state["records"].values())
+        number = 2
+        while f"{default_base} ({number})" in used:
+            number += 1
+        name = f"{default_base} ({number})"
+        try:
+            result = codex_api.fork_thread(str(uuid.UUID(tid)), name,
+                                           row.get("projectId", ""), home=self.home)
+        except (codex_api.CodexApiError, OSError) as exc:
+            self.wake.set()
+            raise ValueError("Codex 未确认创建结果。请先刷新会话列表，避免重复创建。") from exc
+        child_id = str(uuid.UUID(result["id"]))
+        if child_id == tid:
+            raise ValueError("未能确认新分支，请先刷新会话列表。")
+        notes = [result["warning"]] if result.get("warning") else []
+        # A fork has already been created. Metadata or launch failures must
+        # never cause the client to repeat this operation.
+        try:
+            self.refresh()
+            entries = self.history.get(child_id, [])
+            if result["numbered"]:
+                if (len(entries) in (1, 2) and entries[-1][1] == name
+                        and (len(entries) == 1 or entries[0][1] == parent_name)):
+                    self.state.setdefault("forkDefaults", {})[child_id] = {
+                        "parent": tid, "name": name, "times": [t for t, _ in entries]}
+                    self.save()
+                elif not naming.is_default(self.rows.get(child_id, {}), self.history):
+                    notes.append("编号记录不完整，暂时保留标题。")
+        except (OSError, ValueError, KeyError, sqlite3.Error, RuntimeError):
+            notes.append("本机索引暂未同步，请稍后刷新。")
+        self.wake.set()
+        try:
+            self.open_thread(child_id)
+            opened = True
+        except (OSError, subprocess.SubprocessError):
+            opened = False
+            notes.append("未能打开 Codex，请在新分支详情中再次打开。")
+        return {"id": child_id, "opened": opened, "warning": " ".join(notes),
+                "snapshot": self.snapshot()}
+
     def handle(self, method, params):
         if method == "snapshot":
             return self.snapshot(params.get("version"))
@@ -242,9 +315,10 @@ class BranchService:
             if tid not in self.rows:
                 raise ValueError("找不到会话，请刷新后再试。")
             row = self.rows[tid]
+            if method == "fork":
+                return self.fork(tid)
             if method == "open":
-                url = codex_api.thread_url(str(uuid.UUID(tid)))
-                subprocess.run(["/usr/bin/open", url], check=True, timeout=6, capture_output=True)
+                self.open_thread(tid)
                 return True
             if method == "text":
                 return {key: row[key] for key in ("fork", "first", "last")}

@@ -53,7 +53,10 @@ function rpc(method,params={}){
   return new Promise((resolve,reject)=>{
     const id=++counter;
     if(!window.webkit?.messageHandlers?.bridge)return reject(new Error('请从「枝图.app」打开本机会话。'));
-    const timer=setTimeout(()=>{requests.delete(id);reject(new Error('等待本机服务超时，请刷新检查。'));},20000);
+    const timer=setTimeout(()=>{
+      requests.delete(id);
+      reject(new Error(method==='fork'?'创建结果尚未确认，请先刷新检查，避免重复创建。':'等待本机服务超时，请刷新检查。'));
+    },method==='fork'?36000:20000);
     requests.set(id,{resolve,reject,timer});
     window.webkit.messageHandlers.bridge.postMessage({id,method,params});
   });
@@ -118,12 +121,32 @@ function tree(data){
   for(const r of roots){r.all=[];r.time=0;r.levels=1;attach(r,r);}
   roots.sort((a,b)=>b.time-a.time);
 }
-let matches=new Set(),searchSeq=0;
+let matches=new Set(),searchSeq=0,scope='trees',project='*',pendingChild=null;
+const collapsed=new Set(), expanded=new Set();
+const projectKey=n=>n.projectId||'';
+const projectLabel=n=>n.project||'未归入项目';
+const inScope=n=>scope==='all'||n.root?.all.length>1;
+const isVisible=n=>n && inScope(n) && (project==='*'||n.root.all.some(m=>projectKey(m)===project));
+const firstVisible=()=>roots.find(isVisible)||null;
+const groupClosed=key=>collapsed.has(key)||(scope==='all'&&!expanded.has(key));
+function expandGroup(key){collapsed.delete(key);expanded.add(key);}
+function reveal(n){
+  if(!n)return;
+  if(!inScope(n))scope='all';
+  if(!isVisible(n))project='*';
+  expandGroup(projectKey(n));
+  expandGroup(projectKey(n.root));
+}
+function revealCurrent(){
+  $('families').querySelector('.chosen')?.scrollIntoView({block:'nearest'});
+}
 async function searchAll(){
   const seq=++searchSeq;
   const term=$('search').value.trim().toLowerCase();
-  matches=new Set();renderList();
-  if(!term)return;
+  matches=new Set();
+  if(!term)reveal(selected||root);
+  $('families').scrollTop=0;renderList();
+  if(!term){revealCurrent();return;}
   try{
     const found=await rpc('search',{term});
     if(seq===searchSeq&&Array.isArray(found)){
@@ -131,31 +154,87 @@ async function searchAll(){
     }
   }catch(e){message(e.message);}
 }
+function renderItem(n,term,key){
+  const r=n.root;
+  const link=n!==r;
+  const active=term?n===selected:r===root && (project!=='*'||key===projectKey(selected||root));
+  const info=link?'来自 '+r.title:relativeDate(r.time)+' 更新';
+  const total=term||link||r.all.length<2?'':String(r.all.length-1);
+  const glyph=link?'turn':r.all.length>1?'branch':'bubble';
+  return '<button class="item '+(active?'chosen':'')+'" data-id="'+esc(n.id)+'" title="'+esc(n.title+' · '+info)+'" '+(active?'aria-current="true"':'')+'><span class="glyph">'+icon(glyph,15)+'</span><span class="copy"><b>'+esc(n.title)+'</b>'+(term||link?'<small>'+esc(info)+'</small>':'')+'</span><span class="count" title="分支数">'+total+'</span></button>';
+}
 function renderList(){
   const term=$('search').value.trim().toLowerCase();
-  const list=term ? recent(rows.filter(n=>matches.has(n.id)||[n.title,n.original,n.summary,n.project,n.first,n.last,n.fork].some(v=>v?.toLowerCase().includes(term))))
-                  : [...roots].sort((a,b)=>sortBySize ? b.all.length-a.all.length||b.time-a.time : b.time-a.time);
-  $('sort').hidden=!!term;
+  const groups=new Map();
+  for(const n of rows){
+    if(!n.root||!inScope(n))continue;
+    const key=projectKey(n);
+    if(!groups.has(key))groups.set(key,{key,name:projectLabel(n),position:n.projectPosition??0,trees:new Map(),hits:[]});
+    const g=groups.get(key);
+    // Keep the diagram intact across projects. A moved branch is also a
+    // shortcut back to its complete tree from the destination project.
+    const old=g.trees.get(n.root);
+    if(!old||n===n.root||(old!==n.root&&n.updated>old.updated))g.trees.set(n.root,n);
+    if(term&&(matches.has(n.id)||[n.title,n.original,n.summary,g.name,n.first,n.last,n.fork].some(v=>v?.toLowerCase().includes(term))))g.hits.push(n);
+  }
+  const ordered=[...groups.values()].sort((a,b)=>(!a.key)-(!b.key)||a.position-b.position||a.name.localeCompare(b.name,'zh'));
+  if(!groups.has(project))project='*';
+  $('scope').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.scope===scope)));
+  const options='<option value="*">全部项目</option>'+ordered.map(g=>'<option value="'+esc(g.key)+'">'+esc(g.name)+' ('+g.trees.size+')</option>').join('');
+  if($('project').innerHTML!==options)$('project').innerHTML=options;
+  $('project').value=project;
+  $('list-title').textContent=groups.get(project)?.name||'全部项目';
+  $('sort').hidden=!!term;$('match-count').hidden=!term;
   $('sort').innerHTML=(sortBySize?'分支最多':'最近更新')+icon('sort',13);
-  $('list-title').innerHTML=term?'搜索结果 <span>'+list.length+'</span>':
-    list.length+' 组主线 · '+(rows.length-list.length)+' 个分支';
-  $('families').innerHTML=list.map(n=>{
-    const active=term?n===selected:n===root;
-    const info=term?(n.parent?'来自 '+(n.root?.title||'原主线'):'主线 · '+date(n.time)) : relativeDate(n.time)+' 更新';
-    const total=term?'':String(n.all.length-1);
-    return '<button class="item '+(active?'chosen':'')+'" data-id="'+esc(n.id)+'" title="'+esc(n.title)+'" '+(active?'aria-current="true"':'')+'><span class="glyph">'+icon(n.parent?'turn':'branch',17)+'</span><span class="copy"><b>'+esc(n.title)+'</b><small>'+esc(info)+'</small></span><span class="count" title="分支数">'+total+'</span></button>';
-  }).join('')||'<div class="no-result">'+(term?'没有找到相关对话。试试更短的关键词。':'暂无分支')+'</div>';
+  let count=0;
+  $('families').innerHTML=ordered.map(g=>{
+    if(project!=='*'&&project!==g.key)return '';
+    const list=term?recent(g.hits):[...g.trees.values()].sort((a,b)=>
+      (sortBySize?b.root.all.length-a.root.all.length:0)||b.root.time-a.root.time);
+    if(!list.length)return '';
+    count+=list.length;
+    const foldable=!term&&project==='*';
+    const closed=foldable&&groupClosed(g.key);
+    const label=icon('chevron',13)+icon(g.key?'folder':'layers',16)+'<b>'+esc(g.name)+'</b><small>'+list.length+'</small>';
+    const header=foldable?'<button class="project-head" data-group="'+esc(g.key)+'" aria-expanded="'+!closed+'" title="'+esc(g.name)+'">'+label+'</button>':
+      project==='*'?'<div class="project-head">'+label+'</div>':'';
+    return '<section class="project-group'+(closed?' folded':'')+'">'+header+(closed?'':'<div class="group-items">'+list.map(n=>renderItem(n,term,g.key)).join('')+'</div>')+'</section>';
+  }).join('')||'<div class="no-result">'+(term?'没有相关对话。试试更短的关键词或切换会话范围。':'暂无会话')+'</div>';
+  $('match-count').textContent=count+' 条结果';
 }
+function switchList(){
+  if(!isVisible(root))choose(firstVisible());
+  else renderList();
+  $('families').scrollTop=0;
+}
+$('scope').onclick=e=>{
+  const target=e.target.closest('[data-scope]')?.dataset.scope;
+  if(!target||target===scope)return;
+  scope=target;
+  if(!roots.some(isVisible))project='*';
+  reveal(isVisible(root)?root:firstVisible());
+  switchList();
+};
+$('project').onchange=()=>{
+  project=$('project').value;
+  switchList();
+};
 function renderTop(){
   $('open-root').disabled=!root||!!root.missing;
   $('recent').disabled=!root||root.all.length<2;
   $('empty').hidden=!!root;
   $('tools').hidden=!root;document.querySelector('.hint').hidden=!root;document.querySelector('.canvas-label').hidden=!root;
-  if(!root){$('heading').innerHTML=''; return;}
-  const project=(root.project||'').replace(/[-_]/g,' ');
-  const showProject=project && project.length<26 && !/^\d{4} \d\d/.test(project);
+  if(!root){
+    $('heading').innerHTML='';
+    if(rows.length||version?.[3]){
+      $('empty').querySelector('b').textContent=rows.length?'还没有分支':'还没有本机会话';
+      $('empty').lastElementChild.textContent=rows.length?'切换到「全部会话」，选一张卡片创建第一条分支。':'先在 Codex 开始一次对话，回到这里刷新。';
+    }
+    return;
+  }
+  const location=projectLabel(selected||root);
   $('heading').innerHTML='<h1 title="'+esc(root.title)+'">'+esc(root.title)+'</h1><div>'+
-    (showProject?'<span>'+icon('folder',14)+esc(root.project)+'</span><i></i>':'')+
+    '<span class="location">'+icon('folder',14)+'<b title="'+esc(location)+'">'+esc(location)+'</b></span><i></i>'+
     '<span>'+icon('branch',13)+(root.all.length-1)+' 个分支</span><i></i><span>'+relativeDate(root.time)+' 更新</span></div>';
   $('stats').textContent=root.levels+' 层';
 }
@@ -168,7 +247,7 @@ function contours(){
   return '<svg class="contours" viewBox="0 0 180 115" aria-hidden="true" fill="none">'+lines.join('')+'</svg>';
 }
 function preview(n){
-  if(!n.parent) return n.agentSource?'从此子任务创建了独立会话。':norm(n.first)||'本机未找到原主线记录';
+  if(!n.parent) return n.agentSource?'从此子任务创建了独立会话。':norm(n.first)||(n.missing?'本机未找到原主线记录':'暂无提问记录');
   if(!n.fork) return norm(n.first)||'未找到共享的原话';
   const s=norm(n.fork).replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/\*\*|__|`/g,'');
   const tail=s.split(/(?<=[。！？])\s*/u).filter(x=>x.length>3).at(-1)||s;
@@ -284,8 +363,7 @@ function openDetail(n,focus=false){
   if(focus||pan.z<.54)focusNode(n);
 }
 function choose(n){
-  if(!n)return;
-  root=n.root;selected=null;vertical=null;
+  root=n?.root||null;selected=null;vertical=null;
   renderList();renderTop();renderDetail();paint();
 }
 function quoteBlock(type,label,text,source=''){
@@ -312,18 +390,50 @@ function renderDetail(){
   if(n.status==='auto')note='原名为「'+n.original+'」';
   if(n.status==='keep')note='手动标题和来源不确定的标题都会保留。';
   if(n.status==='restored')note='已恢复原名，今后保留此标题。';
+  const blocked=n.archived?'已归档，请先在 Codex 取消归档':n.active?'等待当前回复结束':'';
   el.innerHTML='<div class="detail-head"><span>'+icon(p?'branch':'layers',16)+(p?'分支详情':'主线详情')+'</span>'+$btn('close','关闭详情')+'</div>'+
     '<div class="detail-scroll"><h2>'+esc(n.title)+'</h2><div class="sub">'+date(n.created,true)+' · '+n.count+' 次提问 · '+states[n.status]+'</div>'+
     (n.summary?'<p class="summary">'+icon('spark',16)+'<span>'+esc(n.summary)+'</span></p>':'')+'<hr><div class="timeline">'+body+'</div>'+
     (note?'<div class="detail-note">'+esc(note)+'</div>':'')+
     (n.status==='auto'?'<button class="text-btn" data-undo="'+esc(n.id)+'">'+icon('undo',14)+'恢复原名</button>':'')+
     (n.status==='failed'&&enabled?'<button class="text-btn" data-retry="'+esc(n.id)+'">重新命名</button>':'')+'</div>'+
-    (n.missing?'':'<div class="bottom"><button class="primary" id="open-node">在 Codex 打开'+icon('open',16)+'</button></div>');
+    (n.missing?'':'<div class="bottom">'+(blocked?'<small>'+blocked+'</small>':'')+
+      '<button class="plain" id="fork-node" '+(blocked?'disabled':'')+'>'+icon('branch',16)+'新建分支</button>'+
+      '<button class="primary" id="open-node">在 Codex 打开'+icon('open',16)+'</button></div>');
   el.querySelector('.detail-head button').onclick=closeDetail;
   if($('open-node'))$('open-node').onclick=()=>openThread(n);
+  if($('fork-node'))$('fork-node').onclick=()=>{
+    $('fork-title').textContent=n.title;
+    $('fork-project').textContent=projectLabel(n);
+    $('fork-dialog').dataset.source=n.id;
+    $('fork-dialog').showModal();
+  };
 }
-function closeDetail(){selected=null;renderList();renderDetail();paint();}
+function closeDetail(){selected=null;renderList();renderTop();renderDetail();paint();}
 async function openThread(n){try{await rpc('open',{id:n.id});}catch(e){message(e.message);}}
+let creating=false;
+$('fork-cancel').onclick=()=>$('fork-dialog').close();
+$('fork-dialog').oncancel=e=>{if(creating)e.preventDefault();};
+$('fork-create').onclick=async()=>{
+  if(creating||!$('fork-dialog').open)return;
+  creating=true;
+  $('fork-create').disabled=$('fork-cancel').disabled=true;
+  $('fork-create').textContent='正在创建…';
+  try{
+    const result=await rpc('fork',{id:$('fork-dialog').dataset.source});
+    $('fork-dialog').close();
+    $('search').value='';matches.clear();searchSeq++;
+    pendingChild=result.id;
+    update(result.snapshot,true);
+    message(result.warning?'已新建分支。'+result.warning:result.opened?'已新建分支，正在打开 Codex。':'分支已创建。');
+  }catch(e){
+    $('fork-dialog').close();message(e.message);
+  }finally{
+    creating=false;
+    $('fork-create').disabled=$('fork-cancel').disabled=false;
+    $('fork-create').textContent='创建并打开';
+  }
+};
 function history(){
   const items=rows.filter(r=>['auto','restored','failed','busy','default','waiting'].includes(r.status));
   const order=['busy','failed','default','auto','restored','waiting'];
@@ -348,33 +458,50 @@ function update(snapshot,force=false){
   enabled=snapshot.enabled; version=snapshot.version; warning(snapshot.error);
   if(!data)return;
   if(lastRefresh&&snapshot.checked>=lastRefresh){lastRefresh=0;$('sync').classList.remove('running');}
-  const sig=JSON.stringify([enabled,data]);
+  const sig=JSON.stringify([enabled,!!snapshot.checked,data]);
   if(!force&&signature===sig)return;
   signature=sig;
   const oldRoot=root?.id, oldSelected=selected?.id;
-  const oldData=JSON.stringify(family(root).map(n=>[n.id,n.title,n.count,n.status,n.updated,n.fork]));
+  const viewData=()=>JSON.stringify(family(root).map(n=>[n.id,n.title,n.count,n.status,n.updated,n.fork,n.active,n.archived,n.project,n.first,n.last]));
+  const oldData=viewData();
   tree(data);
-  root=nodes.get(oldRoot)?.root||roots[0]||null;selected=nodes.get(oldSelected)||null;
-  const dirty=oldData!==JSON.stringify(family(root).map(n=>[n.id,n.title,n.count,n.status,n.updated,n.fork]));
+  if(!roots.some(inScope)&&roots.length)scope='all';
+  if(!roots.some(isVisible))project='*';
+  const prior=nodes.get(oldRoot)?.root;
+  root=isVisible(prior)?prior:firstVisible();
+  selected=nodes.get(oldSelected)?.root===root?nodes.get(oldSelected):null;
+  if(!oldRoot)reveal(root);
+  const dirty=oldData!==viewData();
   const busy=rows.some(n=>n.status==='busy'),pending=rows.filter(n=>n.status==='default').length;
   $('history').classList.toggle('paused',!enabled);
   $('activity').textContent=!enabled?'已暂停':busy?'正在概括':pending?pending+' 个待处理':'已开启';
   renderList();renderTop();
-  if(!root&&snapshot.checked){$('empty').querySelector('b').textContent='还没有分支';$('empty').lastElementChild.textContent='从 Codex 会话创建分支后，这里会自动更新。';}
   if(dirty||!root){renderDetail();paint();}
+  if(pendingChild&&nodes.has(pendingChild)){
+    const child=nodes.get(pendingChild);pendingChild=null;
+    reveal(child);openDetail(child,true);revealCurrent();
+  }else if(!oldRoot)revealCurrent();
   if($('log').open)history();
 }
 async function poll(){
   if(loading)return;loading=true;
   try{update(await rpc('snapshot',{version}));}catch(e){warning(e.message);}finally{loading=false;}
 }
-window.focusSearch=()=>{if($('log').open)$('log').close();$('rail').hidden=false;$('search').focus();$('search').select();};
+window.focusSearch=()=>{if($('fork-dialog').open)return;if($('log').open)$('log').close();$('rail').hidden=false;$('search').focus();$('search').select();};
 $('search').oninput=searchAll;
 $('sort').onclick=()=>{sortBySize=!sortBySize;renderList();};
 $('families').onclick=e=>{
+  const group=e.target.closest('[data-group]');
+  if(group){
+    const key=group.dataset.group;
+    if(groupClosed(key))expandGroup(key);else collapsed.add(key);
+    renderList();
+    [...$('families').querySelectorAll('[data-group]')].find(el=>el.dataset.group===key)?.focus({preventScroll:true});
+    return;
+  }
   const b=e.target.closest('[data-id]');if(!b)return;
   const n=nodes.get(b.dataset.id);
-  if($('search').value.trim())openDetail(n);else choose(n);
+  if($('search').value.trim()||n.parent||n.all.length===1)openDetail(n);else choose(n);
 };
 $('panel').onclick=()=>{$('rail').hidden=!$('rail').hidden;};
 $('sync').onclick=async()=>{
@@ -393,7 +520,7 @@ document.addEventListener('click',async e=>{
   const d=btn.dataset;
   try{
     if(d.parent)openDetail(nodes.get(d.parent));
-    if(d.go){$('log').close();$('search').value='';openDetail(nodes.get(d.go));$('families').querySelector('.chosen')?.scrollIntoView({block:'nearest'});}
+    if(d.go){$('log').close();$('search').value='';const n=nodes.get(d.go);reveal(n);openDetail(n);revealCurrent();}
     if(d.text&&selected){
       if(btn.classList.contains('expanded')){
         btn.previousElementSibling.textContent=btn.saved;btn.textContent='展开完整原话';btn.classList.remove('expanded');return;
@@ -431,15 +558,15 @@ vp.onpointerdown=e=>{
 vp.onpointermove=e=>{if(drag){pan.x=drag.startX+e.clientX-drag.x;pan.y=drag.startY+e.clientY-drag.y;transform();}};
 vp.onpointerup=vp.onpointercancel=vp.onlostpointercapture=()=>{drag=null;vp.classList.remove('panning');};
 document.onkeydown=e=>{
-  if($('confirm').open||$('log').open)return;
+  if($('confirm').open||$('log').open||$('fork-dialog').open||e.target===$('project'))return;
   if((e.metaKey||e.ctrlKey)&&e.key==='f'){e.preventDefault();window.focusSearch();return;}
   if(e.key==='Escape'){
-    if($('search').value){$('search').value='';renderList();}
+    if($('search').value){$('search').value='';searchAll();}
     else if(selected)closeDetail();
     return;
   }
   if(e.target===$('search')){
-    if(e.key==='Enter')$('families').querySelector('button')?.click();return;
+    if(e.key==='Enter'&&!e.isComposing)$('families').querySelector('.item')?.click();return;
   }
   if(!root||e.metaKey||e.ctrlKey)return;
   if(e.key==='0')fit();

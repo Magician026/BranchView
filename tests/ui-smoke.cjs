@@ -24,7 +24,7 @@ let activeBrowser = null;
 function row(id, parent, title, first, fork, days, extra = {}) {
   return {
     id, parent, title, created: now - days * 86400, updated: now - days * 86400,
-    archived: false, project: 'City Guide', forkRole: parent ? 'user' : '',
+    archived: false, project: '城市与建筑', projectId:'city-guide', projectPosition:1, forkRole: parent ? 'user' : '',
     forkTurn: parent ? Math.max(1,16-days) : 0, forkConfidence: parent ? 'exact' : '',
     count: parent ? 3 : 12, active: false, first, last: first, fork,
     status: parent ? 'keep' : 'root', ...extra,
@@ -62,6 +62,13 @@ function sampleRows() {
       rows.push(branch);
     }
   });
+  for(const item of rows){
+    const i=Number(item.id.match(/^side-(\d+)/)?.[1]);
+    if([1,2,4,5].includes(i))Object.assign(item,{project:'研究笔记',projectId:'lab',projectPosition:2});
+    if([6,7].includes(i))Object.assign(item,{project:'生活清单',projectId:'life',projectPosition:3});
+    if(i===8)Object.assign(item,{project:'',projectId:'',projectPosition:999});
+  }
+  rows.push(row('solo',null,'试做手绘路牌','先画一张方向指示牌。','',4));
   return rows;
 }
 
@@ -93,6 +100,14 @@ async function main() {
         queueMicrotask(() => window.receiveNative({ id, result: found }));
         return;
       }
+      if(method==='fork'){
+        const parent=rows.find(n=>n.id===params.id);
+        const child={...parent,id:'created-'+parent.id,parent:parent.id,title:parent.title+' (2)',first:'',last:'',status:'waiting',count:0,fork:parent.first};
+        rows.push(child);
+        const snapshot={rows,checked:Math.floor(Date.now()/1000),enabled:true,version:[2]};
+        setTimeout(()=>window.receiveNative({id,result:{id:child.id,opened:true,warning:'',snapshot}}),80);
+        return;
+      }
       if (method === 'open' || method === 'refresh' || method === 'automatic' || method === 'restore' || method === 'retry') {
         queueMicrotask(() => window.receiveNative({ id, result: { rows, checked: Math.floor(Date.now() / 1000), enabled: true, version: [1] } }));
         return;
@@ -113,6 +128,23 @@ async function main() {
   await page.waitForTimeout(40);
   assert.equal(await page.locator('.card').count(), 6, 'city tree should render six cards');
   assert.equal(await page.locator('.item').count(), 10, 'sidebar should render ten main conversations');
+  assert.deepEqual(await page.locator('[data-group] b').allTextContents(),['城市与建筑','研究笔记','生活清单','未归入项目']);
+  await page.locator('[data-group="lab"]').click();
+  assert.equal(await page.locator('.item').count(),6);
+  await page.fill('#search','推荐算法');
+  assert.equal(await page.locator('.item').count(),7,'search also looks in collapsed groups');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-group="lab"]').click();
+  await page.selectOption('#project','lab');
+  assert.equal(await page.locator('.item').count(),4);
+  assert.match(await page.locator('#heading').innerText(),/研究笔记/);
+  await page.fill('#search','河岸');
+  assert.equal(await page.locator('.item').count(),0);
+  await page.fill('#search','');
+  await page.selectOption('#project','');
+  assert.equal(await page.locator('.item').count(),1);
+  await page.selectOption('#project','*');
+  await page.locator('.item[data-id="city"]').click();
 
   // Theme controls are intentionally checked by semantic data attributes so this
   // script stays valid when the visual control is redesigned.
@@ -162,6 +194,10 @@ async function main() {
   await page.waitForSelector('#detail h2');
   assert.match(await page.locator('#detail h2').innerText(), /路线/);
   assert.match(await page.locator('#detail').innerText(), /分支里的第一句|分叉/);
+  await page.locator('#fork-node').click();
+  assert.match(await page.locator('#fork-dialog').innerText(),/控制步行节奏/);
+  await page.locator('#fork-cancel').click();
+  assert.equal(await page.evaluate(()=>window.__branchViewSmoke.calls.filter(c=>c.method==='fork').length),0);
   await page.locator('#detail [aria-label="关闭详情"]').click();
   assert.equal(await page.locator('#detail').isHidden(), true, 'detail should close before the overview capture');
   await page.locator('.card[data-id="map"]').hover();
@@ -207,8 +243,35 @@ async function main() {
     assert(rect.x>=box.x-1 && rect.y>=box.y-1 && rect.x+rect.width<=box.x+box.width+1 &&
            rect.y+rect.height<=box.y+box.height+1,'large trees must fit in a small window');
   }
+  const largeTreeCards = await page.locator('.card').count();
   const themeCalls = await page.evaluate(() => window.__branchViewSmoke.calls.filter((request) => request.method === 'theme'));
-  console.log(JSON.stringify({ ok: true, largeTreeCards: await page.locator('.card').count(), sidebar: 10, themeCalls: themeCalls.length, previewDir: out }));
+  await page.locator('[data-scope="all"]').click();
+  await page.selectOption('#project','city-guide');
+  await page.locator('.item[data-id="solo"]').click();
+  await page.locator('#fork-node').click();
+  await page.locator('#fork-create').evaluate(b=>{b.click();b.click();});
+  await page.waitForSelector('.card.selected[data-id="created-solo"]',{timeout:4000});
+  assert.equal(await page.locator('.card').count(),2);
+  assert.deepEqual(await page.evaluate(()=>window.__branchViewSmoke.calls.filter(c=>c.method==='fork').map(c=>c.params.id)),['solo']);
+  await page.locator('[data-scope="trees"]').click();
+  assert.equal(await page.locator('.item[data-id="solo"]').count(),1);
+  await page.locator('#fork-node').click();
+  await page.locator('#fork-create').click();
+  await page.waitForSelector('.card.selected[data-id="created-created-solo"]',{timeout:4000});
+  assert.equal(await page.locator('.card').count(),3);
+  await page.evaluate(()=>{
+    const {rows}=window.__branchViewSmoke;
+    const moved=rows.find(r=>r.id==='created-solo');
+    Object.assign(moved,{projectId:'lab',projectPosition:2,project:'研究笔记',active:true});
+    update({rows,enabled:true,version:[3],checked:1},true);
+  });
+  await page.selectOption('#project','lab');
+  await page.locator('.item[data-id="created-solo"]').click();
+  assert.equal(await page.locator('.card').count(),3,'project filter must preserve ancestry');
+  assert(await page.locator('#fork-node').isDisabled(),'avoid forking a running thread');
+  await page.evaluate(()=>update({rows:[],enabled:true,version:[4,0,'',1],checked:1},true));
+  assert.equal(await page.locator('#empty b').innerText(),'还没有本机会话');
+  console.log(JSON.stringify({ok:true,largeTreeCards,sidebar:10,themeCalls:themeCalls.length,previewDir:out}));
   await browser.close();
   activeBrowser = null;
 }

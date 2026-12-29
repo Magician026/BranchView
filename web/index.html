@@ -23,8 +23,15 @@
       <button id="sync" class="icon" title="重新读取 Codex" aria-label="重新读取 Codex" data-icon="refresh"></button>
     </header>
     <div id="query"><span data-icon="search"></span><input type="search" id="search" placeholder="搜索标题、原话或项目" autocomplete="off" aria-label="搜索会话"><kbd>⌘ F</kbd></div>
-    <div id="list-head"><span id="list-title">全部主线</span><button id="sort" title="切换排列方式">最近更新</button></div>
-    <nav id="families" aria-label="主线与搜索结果"></nav>
+    <div id="scope" role="group" aria-label="会话范围">
+      <button data-scope="trees" aria-pressed="true"><span data-icon="branch"></span>有分支</button>
+      <button data-scope="all" aria-pressed="false"><span data-icon="bubble"></span>全部会话</button>
+    </div>
+    <div id="list-head">
+      <label id="project-menu"><span id="list-title">全部项目</span><span data-icon="chevron"></span><select id="project" aria-label="筛选 Codex 项目"><option value="*">全部项目</option></select></label>
+      <button id="sort" title="切换项目内的排列方式">最近更新</button><span id="match-count" hidden></span>
+    </div>
+    <nav id="families" aria-label="按 Codex 项目分组的主线与搜索结果"></nav>
     <footer>
       <button class="footer-btn" id="history"><span data-icon="spark"></span><span>自动命名</span><span id="activity"></span><span data-icon="chevron"></span></button>
       <div id="appearance" role="group" aria-label="外观模式">
@@ -54,13 +61,19 @@
           <button class="icon" id="orient" title="切换横向或纵向排列" aria-label="切换排列方向" data-icon="layout"></button>
         </div>
         <div id="empty"><span data-icon="branch"></span><b>正在读取 Codex</b><span>只查看本机的分支和主线</span></div>
-        <div class="hint"><span data-icon="move"></span>拖动平移<span class="sep"></span>点击查看原话</div>
+        <div class="hint"><span data-icon="move"></span>拖动平移<span class="sep"></span>点卡片查看原话或新建分支</div>
       </div>
       <aside id="detail" hidden></aside>
     </section>
     <div id="warning" hidden></div>
   </main>
   <dialog id="log"><div id="log-body"></div></dialog>
+  <dialog id="fork-dialog" aria-labelledby="fork-heading">
+    <h2 id="fork-heading">从这里新建分支？</h2>
+    <div class="fork-origin"><span data-icon="branch"></span><div><b id="fork-title"></b><small id="fork-project"></small></div></div>
+    <p>从这条会话的末尾继续，保留已有上下文。新分支将在 Codex 中打开，等你发送第一条消息。</p>
+    <div class="actions"><button class="plain" id="fork-cancel" autofocus>取消</button><button class="primary" id="fork-create">创建并打开</button></div>
+  </dialog>
   <dialog id="confirm"><h2>恢复原名？</h2><p id="confirm-text"></p><div class="actions"><button class="plain" id="cancel">取消</button><button class="primary" id="apply">恢复并保留</button></div></dialog>
   <div role="status" id="toast" hidden></div>
 </body>
