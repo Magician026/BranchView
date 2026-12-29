@@ -42,7 +42,7 @@
       <button data-scope="all" aria-pressed="false"><span data-icon="bubble"></span><span data-i18n="allThreads">全部会话</span></button>
     </div>
     <div id="list-head">
-      <label id="project-menu"><span id="list-title" data-i18n="allProjects">全部项目</span><span data-icon="chevron"></span><select id="project" data-i18n-aria="filterProjects"><option value="*">全部项目</option></select></label>
+      <label id="project-menu"><span id="list-title">全部项目</span><span data-icon="chevron"></span><select id="project" data-i18n-aria="filterProjects"><option value="*">全部项目</option></select></label>
       <button id="sort" data-i18n-title="recent">最近更新</button><span id="match-count" hidden></span>
     </div>
     <nav id="families" data-i18n-aria="filterProjects"></nav>
@@ -90,7 +90,7 @@
   <dialog id="log"><div id="log-body"></div></dialog>
   <dialog id="reader" aria-labelledby="reader-heading">
     <header class="read-head">
-      <div class="read-identity"><span data-icon="bubble"></span><div><h2 id="reader-heading" data-i18n="transcript">完整对话</h2><small id="read-meta"></small></div></div>
+      <div class="read-identity"><span data-icon="bubble"></span><div><h2 id="reader-heading">完整对话</h2><small id="read-meta"></small></div></div>
       <div id="read-query">
         <span data-icon="search"></span><input id="find-text" type="search" data-i18n-aria="findContent" data-i18n-placeholder="findPlaceholder" autocomplete="off">
         <small id="read-hits"></small>
@@ -105,21 +105,21 @@
       <section id="read-scroll" tabindex="0" data-i18n-aria="transcript"><div id="messages"></div></section>
     </div>
     <div class="read-bottom" id="read-dialog-actions">
-      <span data-icon="branch"></span><span id="read-guide" role="status" data-i18n="selectText">选中消息中的一句话，即可从该轮新建分支。</span>
+      <span data-icon="branch"></span><span id="read-guide" role="status">选中消息中的一句话，即可从该轮新建分支。</span>
       <button class="text-btn" id="read-jump" data-i18n="jumpFork" hidden>跳到分叉处</button>
       <button class="text-btn" id="read-end" data-i18n="jumpEnd">跳到末尾</button>
-      <button class="primary" id="read-fork" data-i18n="quoteFork" disabled>引用并分支<span data-icon="arrow"></span></button>
+      <button class="primary" id="read-fork" disabled><span data-i18n="quoteFork">引用并分支</span><span data-icon="arrow"></span></button>
     </div>
   </dialog>
   <dialog id="fork-dialog" aria-labelledby="fork-heading">
-    <h2 id="fork-heading" data-i18n="createHere">从这里新建分支？</h2>
+    <h2 id="fork-heading">从这里新建分支？</h2>
     <div class="fork-origin"><span data-icon="branch"></span><div><b id="fork-title"></b><small id="fork-project"></small></div></div>
     <blockquote id="fork-quote" hidden></blockquote>
     <p id="fork-description"></p>
     <div id="fork-error" role="alert" hidden></div>
-    <div class="actions"><button class="plain" id="fork-cancel" data-i18n="cancel" autofocus>取消</button><button class="primary" id="fork-create" data-i18n="createOpen">创建并打开</button></div>
+    <div class="actions"><button class="plain" id="fork-cancel" data-i18n="cancel" autofocus>取消</button><button class="primary" id="fork-create">创建并打开</button></div>
   </dialog>
-  <dialog id="confirm"><h2>恢复原名？</h2><p id="confirm-text"></p><div class="actions"><button class="plain" id="cancel">取消</button><button class="primary" id="apply">恢复并保留</button></div></dialog>
+  <dialog id="confirm"><h2 data-i18n="restoreQuestion">恢复原名？</h2><p id="confirm-text"></p><div class="actions"><button class="plain" id="cancel" data-i18n="cancel">取消</button><button class="primary" id="apply" data-i18n="restoreKeep">恢复并保留</button></div></dialog>
   <div role="status" id="toast" hidden></div>
 </body>
 </html>

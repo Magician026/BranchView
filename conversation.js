@@ -60,7 +60,7 @@ function renderConversation(items){
   }
   const branch=turns.findIndex(t=>!t.inherited);
   model.branch=branch;
-  $('read-meta').textContent=projectLabel(model.node)+' · '+turns.length+' '+text('turns')+' · '+items.length+' '+text('messages');
+  $('read-meta').textContent=projectLabel(model.node)+' · '+turns.length+' '+(!isZh()&&turns.length===1?'turn':text('turns'))+' · '+items.length+' '+text('messages');
   $('read-jump').hidden=branch<=0;
   $('turns').innerHTML=turns.map((t,i)=>{
     const label=norm((t.items.find(x=>x.item.role==='user')||t.items[0]).item.text);
@@ -71,7 +71,7 @@ function renderConversation(items){
     const owner=nodes.get(entry.owner);
     const tag=t.inherited?text('inherited')+' '+(owner?.title||text('originalThread')):(branch>0&&branch===i?text('branchStartsHere'):'');
     const status=({inProgress:text('inProgress'),interrupted:text('interrupted'),failed:text('unfinished')})[entry.status];
-    const heading='<div class="turn-label"><b>'+text('turn')+' '+t.number+'</b>'+(tag?'<span title="'+esc(tag)+'">'+esc(tag)+'</span>':'')+
+    const heading='<div class="turn-label"><b>'+text('turn')+' '+t.number+(isZh()?' 轮':'')+'</b>'+(tag?'<span title="'+esc(tag)+'">'+esc(tag)+'</span>':'')+
       (status?'<em>'+status+'</em>':'')+'<i></i></div>';
     return '<section class="read-turn">'+heading+t.items.map(({i,item})=>{
       const user=item.role==='user';
@@ -219,3 +219,4 @@ $('read-fork').onmousedown=e=>e.preventDefault();
 $('read-fork').onclick=()=>{
   if(selectedQuote&&reading)confirmFork(reading.node,selectedQuote);
 };
+window.openConversation=openConversation;

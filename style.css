@@ -329,7 +329,7 @@ dialog::backdrop{background:var(--dialog-overlay);-webkit-backdrop-filter:blur(4
 .setting .sub{margin-top:4px}
 .naming-options{display:flex;flex-direction:column;gap:10px;margin:12px 0 16px;padding:14px 16px;background:color-mix(in srgb,var(--accent) 5%,var(--paper));border:1px solid var(--line);border-radius:13px}
 .naming-options label{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
-.naming-options select{height:31px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--fg);font-size:12.5px;min-width:0}
+.naming-options select,.naming-options input{height:31px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--fg);font-size:12.5px;min-width:0}
 .model-row{display:flex;gap:6px;min-width:0}.model-row select{flex:1}.model-row .icon{width:31px;height:31px;border:1px solid var(--line);border-radius:8px}
 .local-note{margin:1px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--weak)}
 .switch{display:block;flex:none;width:39px;height:24px;background:var(--weak);border-radius:14px;padding:3px}
@@ -423,3 +423,21 @@ dialog::backdrop{background:var(--dialog-overlay);-webkit-backdrop-filter:blur(4
 #fork-quote{margin:0;padding:1px 13px;border-left:3px solid var(--accent);max-height:23vh;overflow:auto;font-size:14px}
 #fork-error{font-size:13px;line-height:1.7;background:var(--alert);color:var(--alert-fg);padding:9px 12px;border-radius:8px}
 @media(max-width:1090px){#read-index{width:192px}#messages{padding:21px 23px 35px}.read-bottom{gap:9px}}
+
+:root[lang=en] .brand>span{display:none}
+:root[lang=en] .brand strong{letter-spacing:-.5px;font-size:20px}
+:root[lang=en] #scope button{font-size:12px;gap:4px}
+:root[lang=en] #scope button:last-child [data-icon]{display:none}
+:root[lang=en] #rail{width:285px}
+:root[lang=en] #search{font-size:12px}
+:root[lang=en] .naming-options label{grid-template-columns:108px minmax(0,1fr)}
+#log-body{overflow:auto}
+#entries{flex:1 0 65px;max-height:28vh}
+.model-action{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.model-action small{font-size:12px;line-height:1.5;color:var(--accent-text)}
+#save-naming{height:30px;font-size:12px;flex-shrink:0}
+@media(max-width:1090px){
+  :root[lang=en] #rail{width:250px}
+  :root[lang=en] #scope [data-icon],:root[lang=en] #recent [data-icon]{display:none}
+  :root[lang=en] .top button{font-size:12px}
+}
