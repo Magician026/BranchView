@@ -20,7 +20,23 @@ async function exercise(browser,lang,mobile) {
     await page.screenshot({path:path.resolve(process.env.PREVIEW_DIR,lang+'-'+(mobile?'phone':'desktop')+'-'+key+'.png')});
   };
   try{
+    // Test the delivered HTML before the runtime changes the document language.
+    const response=await page.goto(target);
+    const markup=await response.text();
+    assert.match(markup,/<html lang="en"/);
+    assert.doesNotMatch(markup,/[\u3400-\u9fff]/);
+    await page.locator('.card.main').waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'),lang==='zh'?'zh-CN':'en');
+    const alt=lang==='en'?'zh':'en';
+    await page.goto(target+'?lang='+alt);
+    await page.locator('.card.main').waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'),alt==='zh'?'zh-CN':'en');
+    await page.click('#demo-lang');
+    await page.waitForURL('**?lang='+lang+'&theme=*');
     await page.goto(target+'?lang='+lang+'&theme='+(lang==='zh'?'dark':'light'));
+    const link=page.locator('#demo-github');
+    assert.equal(await link.textContent(),'GitHub ↗');
+    assert.equal(await page.locator('html').getAttribute('lang'),lang==='zh'?'zh-CN':'en');
     await page.locator('.card.main').waitFor();
     assert.equal(await page.locator('.card').count(),5);
     assert.equal(await page.locator('#rail').isHidden(),mobile);
@@ -42,6 +58,10 @@ async function exercise(browser,lang,mobile) {
     await page.waitForSelector('#detail:not([hidden])');
     await snap('detail');
     assert.equal(await page.locator('.card').count(),6);
+    assert.equal(await link.isVisible(),true);
+    assert.match(await link.textContent(),lang==='en'?/Star or download/:/收藏或下载/);
+    assert.equal(await link.getAttribute('href'),'https://github.com/Magician026/BranchView');
+    assert(await page.locator('#demo-banner').evaluate(el=>el.scrollWidth<=el.clientWidth));
     assert.equal(await page.locator('#detail .quote').first().textContent(),quote);
     await press('#read-node');
     await page.waitForSelector('#messages .passage');
@@ -50,6 +70,7 @@ async function exercise(browser,lang,mobile) {
     await press('#read-close');
     await press('#demo-reset');
     await page.waitForFunction(()=>document.querySelectorAll('.card').length===5);
+    assert.equal(await link.textContent(),'GitHub ↗');
     assert.deepEqual(issues,[]);
     console.log(lang,mobile?'phone':'desktop','OK');
   }catch(e){await snap('failed'); console.error(issues);throw e;}
