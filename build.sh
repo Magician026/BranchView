@@ -20,7 +20,7 @@ mkdir -p "$CONTENTS/MacOS" "$RESOURCES/web"
 cp "$SCRIPT_DIR/native/Info.plist" "$CONTENTS/Info.plist"
 cp "$SCRIPT_DIR/native/AppIcon.icns" "$RESOURCES/"
 # Only ship the actual program. Session backups and development files stay out.
-for file in server.py naming.py reader.py codex_api.py web/index.html web/app.js web/style.css; do
+for file in server.py naming.py reader.py codex_api.py web/index.html web/app.js web/conversation.js web/style.css; do
   cp "$SCRIPT_DIR/$file" "$RESOURCES/$file"
 done
 swiftc -O -target arm64-apple-macosx13.0 -framework AppKit -framework WebKit \

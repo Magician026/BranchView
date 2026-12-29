@@ -59,6 +59,52 @@ class ForkServiceTests(unittest.TestCase):
             self.assertEqual(create.call_count,1)
             opener.assert_not_called()
 
+    def test_quote_validates_source_turn_and_unicode_before_fork(self):
+        text = "路线 🧭 先走到桥边，再穿过公园。"
+        quote = "先走到桥边"
+        msg = dict(id="message",owner=self.parent,turnId="turn-a",role="assistant",
+                   text=text,status="completed",inherited=False)
+        selection = dict(owner=self.parent,turnId="turn-a",turn=1,messageId="message",
+                         start=text.index(quote),quote=quote)
+        result = dict(id=self.child,numbered=False,warning="")
+        with patch.object(self.service.reader,"transcript",return_value=[msg]), \
+             patch.object(self.service,"refresh"),patch.object(self.service,"snapshot",return_value={}), \
+             patch.object(self.service,"open_thread") as opener, \
+             patch.object(codex_api,"fork_thread",return_value=result) as create:
+            for invalid in ({}, {"owner":"unrelated"}, {"start":0}, {"turnId":"other"},
+                            {"turn":3}, {"quote":"错误引用"}, {"messageId":"stale"}):
+                choice = dict(selection, **invalid) if invalid else None
+                with self.assertRaises(ValueError):
+                    self.service.handle("forkAt",{"id":self.parent,"selection":choice})
+            with patch.dict(msg,{"status":"inProgress"}):
+                with self.assertRaises(ValueError):
+                    self.service.handle("forkAt",{"id":self.parent,"selection":selection})
+            create.assert_not_called()
+            result = self.service.handle("forkAt",{"id":self.parent,"selection":selection})
+            self.assertEqual(result["draft"],quote)
+            create.assert_called_once_with(self.parent,"演示 (2)","project-a",
+                                           home=self.home,last_turn_id="turn-a")
+            opener.assert_not_called()
+        self.assertNotIn(quote,self.service.path.read_text())
+        restarted = BranchService(self.home,self.home/"store")
+        child = {"id":self.child,"parent":self.parent}
+        with patch.object(restarted.reader,"transcript",return_value=[msg]):
+            restarted.restore_anchors({self.child:child})
+        self.assertEqual((child["quote"],child["quoteTurn"]),(quote,1))
+
+    def test_inherited_quote_uses_original_owner(self):
+        source = str(uuid.uuid4())
+        self.service.rows[source] = dict(self.row,id=source,parent=self.parent)
+        item = dict(id="item",owner=self.parent,turnId="turn",role="user",
+                    text="第一句",status="completed",inherited=True)
+        choice = dict(messageId="item",owner=self.parent,turnId="turn",turn=1,start=0,quote="第一句")
+        with patch.object(self.service.reader,"transcript",return_value=[item]), \
+             patch.object(self.service,"refresh"),patch.object(self.service,"snapshot",return_value={}), \
+             patch.object(codex_api,"fork_thread",return_value=dict(id=self.child,numbered=False)) as create:
+            self.service.handle("forkAt",{"id":source,"selection":choice})
+            self.assertEqual(create.call_args.args[0],self.parent)
+            self.assertEqual(create.call_args.kwargs["last_turn_id"],"turn")
+
 
 @unittest.skipUnless(os.environ.get("BRANCHVIEW_FORK_TEST")=="1", "需要本机 Codex CLI")
 class OfflineForkTests(unittest.TestCase):

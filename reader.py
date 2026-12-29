@@ -234,21 +234,26 @@ class Reader:
             return result
         placeholders = ",".join("?" for _ in ids)
         query = (
-            "SELECT thread_id, item_id, rollout_ordinal, created_at_ms, item_type, item_json "
-            f"FROM thread_items WHERE thread_id IN ({placeholders}) "
+            "SELECT i.thread_id, i.turn_id, i.item_id, i.rollout_ordinal, i.created_at_ms, "
+            "i.item_type, i.item_json, COALESCE(t.status, '') AS turn_status "
+            f"FROM thread_items i LEFT JOIN thread_turns t "
+            "ON t.thread_id=i.thread_id AND t.turn_id=i.turn_id "
+            f"WHERE i.thread_id IN ({placeholders}) "
             "AND item_type IN ('userMessage', 'agentMessage') "
-            "ORDER BY thread_id, rollout_ordinal"
+            "ORDER BY i.thread_id, i.rollout_ordinal"
         )
         with closing(_connect(self.history_path)) as db:
             for row in db.execute(query, ids):
-                parsed = _message(row[4], row[5])
+                parsed = _message(row[5], row[6])
                 if parsed is None or not parsed[1]:
                     continue
                 result[row[0]].append(
                     {
-                        "id": row[1],
-                        "ordinal": int(row[2]),
-                        "created": int(row[3] or 0) / 1000,
+                        "id": row[2],
+                        "turnId": row[1] or "",
+                        "status": row[7] or "",
+                        "ordinal": int(row[3]),
+                        "created": int(row[4] or 0) / 1000,
                         "role": parsed[0],
                         "text": parsed[1],
                     }
@@ -281,9 +286,114 @@ class Reader:
                     text = _text(item)
                     if text:
                         result.append({"ordinal": obj.get("ordinal", ix), "role": role,
-                                       "id": item["id"], "text": text, "created": 0})
+                                       "id": item["id"], "turnId": event.get("turn_id", event.get("turnId", "")) or "",
+                                       "status": "", "text": text, "created": 0})
         except (OSError, ValueError):
             return []
+        return result
+
+    @staticmethod
+    def _message_key(message: dict[str, Any]) -> tuple[str, str, str]:
+        """Identity used for positional shared-prefix checks in old forks."""
+        return (str(message.get("id", "")), str(message.get("role", "")),
+                str(message.get("text", "")))
+
+    def _chain_row(self, thread_id: str) -> sqlite3.Row | None:
+        """Read one chain member, including a source agent omitted by _rows."""
+        if not self.state_path.is_file():
+            return None
+        with closing(_connect(self.state_path)) as db:
+            db.row_factory = sqlite3.Row
+            return db.execute(
+                "SELECT id, rollout_path, attached_thread_parent_id FROM threads WHERE id=?",
+                (thread_id,),
+            ).fetchone()
+
+    def transcript(self, thread_id: str) -> list[dict[str, Any]]:
+        """Return the complete visible conversation ending at ``thread_id``.
+
+        A fork's inherited messages keep the owner and turn ID of the source
+        record. Newer projections store only the suffix, while older ones may
+        copy the shared prefix into the child. The identity check handles both
+        shapes without making a second copy visible to the UI.
+        """
+        if not isinstance(thread_id, str) or not thread_id.strip():
+            return []
+        target = thread_id.strip()
+        chain: list[str] = []
+        chain_rows: dict[str, sqlite3.Row] = {}
+        meta: dict[str, dict[str, Any]] = {}
+        seen: set[str] = set()
+        current: str | None = target
+        while current and current not in seen:
+            seen.add(current)
+            row = self._chain_row(current)
+            if row is None:
+                break
+            chain.append(current)
+            chain_rows[current] = row
+            marker = self._session_meta(current, row["rollout_path"])
+            meta[current] = marker
+            parent = marker.get("forked_from_id") or row["attached_thread_parent_id"]
+            current = str(parent) if parent and parent != current else None
+        if not chain or chain[0] != target:
+            return []
+        chain.reverse()
+        messages = self._messages(chain)
+        for current in chain:
+            if not messages.get(current):
+                messages[current] = self._source_messages(chain_rows[current])
+
+        # Keep ordinal and owner internally while composing the visible list.
+        visible: list[dict[str, Any]] = []
+        for index, owner in enumerate(chain):
+            segment = messages.get(owner, [])
+            if index == 0:
+                visible = [dict(item, owner=owner) for item in segment]
+                continue
+
+            child = owner
+            exclusive = meta.get(child, {}).get("forked_from_ordinal_exclusive")
+            parent_visible = visible
+            if exclusive is not None:
+                try:
+                    parent_visible = [item for item in visible if item["ordinal"] < int(exclusive)]
+                except (TypeError, ValueError):
+                    pass
+                # Modern projections contain the suffix. Old projections may
+                # still copy the prefix, so remove only a positional prefix.
+                copied = 0
+                while copied < len(segment) and copied < len(parent_visible):
+                    if self._message_key(segment[copied]) != self._message_key(parent_visible[copied]):
+                        break
+                    copied += 1
+                segment = segment[copied:]
+                visible = parent_visible + [dict(item, owner=owner) for item in segment]
+            else:
+                # Legacy records have no fork ordinal. Keep only the prefix
+                # that both records prove they share. This avoids importing
+                # later unrelated parent turns into the branch transcript.
+                shared = 0
+                while shared < len(segment) and shared < len(parent_visible):
+                    if self._message_key(segment[shared]) != self._message_key(parent_visible[shared]):
+                        break
+                    shared += 1
+                segment = segment[shared:]
+                visible = parent_visible[:shared] + [dict(item, owner=owner) for item in segment]
+
+        result = []
+        for item in visible:
+            turn_id = item.get("turnId", "") or ""
+            item_id = item.get("id", "") or str(item.get("ordinal", ""))
+            result.append({
+                "id": f"{item['owner']}:{turn_id}:{item_id}",
+                "turnId": turn_id,
+                "owner": item["owner"],
+                "role": item["role"],
+                "text": item["text"],
+                "status": item.get("status", "") or "",
+                "inherited": item["owner"] != target,
+            })
         return result
 
     def _active_ids(self, ids):

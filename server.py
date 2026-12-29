@@ -75,6 +75,7 @@ class BranchService:
         self.reader = Reader(self.home)
         self.rows = {}
         self.history = {}
+        self.anchors = {}
         self.checked = 0
         self.problem = ""
         self.busy = ""
@@ -97,6 +98,7 @@ class BranchService:
     def refresh(self):
         with self.lock:
             rows = {r["id"]: r for r in self.reader.scan(include_standalone=True)}
+            self.restore_anchors(rows)
             problem = ""
             try:
                 history = naming.title_history(self.home)
@@ -127,6 +129,10 @@ class BranchService:
         data["first"] = row["first"][:600]
         data["last"] = row["last"][:360]
         data["fork"] = row["fork"][-600:]
+        if row.get("quote"):
+            data["quote"] = row["quote"]
+            data["quoteTurn"] = row["quoteTurn"]
+            data["quoteRole"] = row["quoteRole"]
         data["status"] = kind = self.current(row)
         rec = self.state["records"].get(row["id"], {})
         if kind in ("auto", "restored"):
@@ -240,13 +246,78 @@ class BranchService:
         url = codex_api.thread_url(str(uuid.UUID(tid)))
         subprocess.run(["/usr/bin/open", url], check=True, timeout=6, capture_output=True)
 
-    def fork(self, tid):
+    def transcript(self, tid):
+        """Number visible turns without treating progress updates as new turns."""
+        items = self.reader.transcript(tid)
+        last = None
+        number = 0
+        for item in items:
+            marker = (item["owner"], item["turnId"])
+            if marker != last or (not item["turnId"] and item["role"] == "user"):
+                number += 1
+                last = marker
+            item["turn"] = number
+        return items
+
+    @staticmethod
+    def anchor_text(item, anchor):
+        start = anchor["start"]
+        text = item["text"][start:start+anchor["length"]]
+        return text if hashlib.sha256(text.encode()).hexdigest() == anchor["digest"] else ""
+
+    def restore_anchors(self, rows):
+        # Store only a reference and a checksum. Never cache another copy of
+        # the conversation in the preferences file.
+        parents = {}
+        for child, anchor in self.state.get("anchors", {}).items():
+            row = rows.get(child)
+            if not row or row["parent"] != anchor["owner"]:
+                continue
+            parent = anchor["owner"]
+            revision = (rows.get(parent, {}).get("updated"), anchor["digest"])
+            cached = self.anchors.get(child)
+            if not cached or cached[0] != revision:
+                if parent not in parents:
+                    parents[parent] = {m["id"]: m for m in self.transcript(parent)}
+                item = parents[parent].get(anchor["messageId"])
+                if not item or item["turnId"] != anchor["turnId"]:
+                    continue
+                quote = self.anchor_text(item, anchor)
+                if not quote:
+                    continue
+                cached = self.anchors[child] = (revision, quote, item["role"], item["turn"])
+            row.update(quote=cached[1], quoteRole=cached[2], quoteTurn=cached[3])
+
+    def validate_anchor(self, tid, selected):
+        if not isinstance(selected, dict):
+            raise ValueError("请重新选择原话。")
+        quote, start = selected.get("quote"), selected.get("start")
+        if (not isinstance(quote, str) or not quote.strip() or len(quote) > 2000
+                or type(start) is not int or start < 0):
+            raise ValueError("请在同一条消息内选择 1 到 2000 个字。")
+        item = next((m for m in self.transcript(tid) if m["id"] == selected.get("messageId")), None)
+        if (not item or item["owner"] != selected.get("owner") or not item["turnId"]
+                or item["turnId"] != selected.get("turnId") or item["turn"] != selected.get("turn")
+                or item["text"][start:start+len(quote)] != quote):
+            raise ValueError("原话或轮次已变化，请刷新完整对话后重新选择。")
+        if item["status"] not in {"completed", "interrupted", "failed"}:
+            raise ValueError("无法确认这轮对话已经结束，请选择其他轮次。")
+        return {"owner": item["owner"], "turnId": item["turnId"], "messageId": item["id"],
+                "start": start, "length": len(quote), "digest": hashlib.sha256(quote.encode()).hexdigest()}
+
+    def fork(self, tid, selected=None):
         # The caller holds the same lock as the automatic naming worker.
         self.refresh()
+        anchor = None
+        options = {}
+        if selected is not None:
+            anchor = self.validate_anchor(tid, selected)
+            tid = anchor["owner"]
+            options["last_turn_id"] = anchor["turnId"]
         row = self.rows.get(tid)
         if not row or row.get("missing") or row["archived"]:
             raise ValueError("会话已归档或不在本机，无法新建分支。")
-        if row["active"]:
+        if row["active"] and not anchor:
             raise ValueError("这条会话还在运行，等回复结束后再分叉。")
         parent_name = display(row)
         default_base = parent_name
@@ -260,7 +331,7 @@ class BranchService:
         name = f"{default_base} ({number})"
         try:
             result = codex_api.fork_thread(str(uuid.UUID(tid)), name,
-                                           row.get("projectId", ""), home=self.home)
+                                           row.get("projectId", ""), home=self.home, **options)
         except (codex_api.CodexApiError, OSError) as exc:
             self.wake.set()
             raise ValueError("Codex 未确认创建结果。请先刷新会话列表，避免重复创建。") from exc
@@ -271,6 +342,9 @@ class BranchService:
         # A fork has already been created. Metadata or launch failures must
         # never cause the client to repeat this operation.
         try:
+            if anchor:
+                self.state.setdefault("anchors", {})[child_id] = anchor
+                self.save()
             self.refresh()
             entries = self.history.get(child_id, [])
             if result["numbered"]:
@@ -284,6 +358,11 @@ class BranchService:
         except (OSError, ValueError, KeyError, sqlite3.Error, RuntimeError):
             notes.append("本机索引暂未同步，请稍后刷新。")
         self.wake.set()
+        if anchor:
+            # The native bridge supplies the quote directly to NSWorkspace
+            # instead of passing private text in command-line arguments.
+            return {"id": child_id, "draft": selected["quote"], "warning": " ".join(notes),
+                    "snapshot": self.snapshot()}
         try:
             self.open_thread(child_id)
             opened = True
@@ -310,13 +389,19 @@ class BranchService:
             if method == "search":
                 term = str(params.get("term", "")).strip().lower()
                 return [r["id"] for r in self.rows.values()
-                        if term and any(term in r[k].lower() for k in ("first", "fork", "last"))]
+                        if term and any(term in r.get(k,"").lower() for k in ("first", "fork", "last", "quote"))]
             tid = params.get("id")
             if tid not in self.rows:
                 raise ValueError("找不到会话，请刷新后再试。")
             row = self.rows[tid]
             if method == "fork":
                 return self.fork(tid)
+            if method == "transcript":
+                return self.transcript(tid)
+            if method == "forkAt":
+                if not params.get("selection"):
+                    raise ValueError("请选择要引用的原话。")
+                return self.fork(tid, params["selection"])
             if method == "open":
                 self.open_thread(tid)
                 return True

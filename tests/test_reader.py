@@ -25,6 +25,148 @@ def _item(thread: str, ordinal: int, kind: str, text: str):
 
 
 class ReaderTests(unittest.TestCase):
+    def test_transcript_keeps_turn_ids_and_removes_copied_prefix_across_nested_forks(self):
+        with TemporaryDirectory() as folder:
+            tmp_path = Path(folder)
+            _db(
+                tmp_path / "state_5.sqlite",
+                """CREATE TABLE threads (
+                  id TEXT PRIMARY KEY, rollout_path TEXT, name TEXT, title TEXT,
+                  first_user_message TEXT, created_at INTEGER, updated_at INTEGER,
+                  source TEXT, cwd TEXT, archived INTEGER, project_id TEXT,
+                  attached_thread_parent_id TEXT
+                ); CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);""",
+                [
+                    ("root", "", "", "Root", "", 1, 9, "vscode", "/tmp", 0, None, None),
+                    ("child", str(tmp_path / "child.jsonl"), "", "Child", "", 2, 8, "vscode", "/tmp", 0, None, None),
+                    ("grand", str(tmp_path / "grand.jsonl"), "", "Grand", "", 3, 7, "vscode", "/tmp", 0, None, None),
+                ],
+            )
+            (tmp_path / "child.jsonl").write_text(json.dumps({"payload": {
+                "id": "child", "forked_from_id": "root", "forked_from_ordinal_exclusive": 3,
+            }}) + "\n")
+            (tmp_path / "grand.jsonl").write_text(json.dumps({"payload": {
+                "id": "grand", "forked_from_id": "child", "forked_from_ordinal_exclusive": 5,
+            }}) + "\n")
+            history = tmp_path / "thread_history_1.sqlite"
+            with closing(sqlite3.connect(history)) as db, db:
+                db.executescript("""CREATE TABLE thread_items (
+                  thread_id TEXT, turn_id TEXT, item_id TEXT, rollout_ordinal INTEGER,
+                  created_at_ms INTEGER, item_json TEXT, item_type TEXT
+                ); CREATE TABLE thread_turns (
+                  thread_id TEXT, turn_id TEXT, status TEXT
+                );""")
+                def row(owner, turn, item, ordinal, kind, text):
+                    payload = {"content": [{"type": "text", "text": text}]} if kind == "userMessage" else {"text": text}
+                    return owner, turn, item, ordinal, ordinal * 1000, json.dumps(payload), kind
+                root_items = [
+                    row("root", "rt1", "u1", 1, "userMessage", "第一问"),
+                    row("root", "rt1", "a1", 2, "agentMessage", "第一答"),
+                    row("root", "rt2", "u2", 3, "userMessage", "第二问"),
+                    row("root", "rt2", "a2", 4, "agentMessage", "第二答"),
+                ]
+                child_items = [
+                    row("child", "rt1", "u1", 1, "userMessage", "第一问"),
+                    row("child", "rt1", "a1", 2, "agentMessage", "第一答"),
+                    row("child", "ct2", "u3", 3, "userMessage", "分支问题"),
+                    row("child", "ct2", "a3", 4, "agentMessage", "分支回答"),
+                ]
+                grand_items = [
+                    row("grand", "rt1", "u1", 1, "userMessage", "第一问"),
+                    row("grand", "rt1", "a1", 2, "agentMessage", "第一答"),
+                    row("grand", "ct2", "u3", 3, "userMessage", "分支问题"),
+                    row("grand", "ct2", "a3", 4, "agentMessage", "分支回答"),
+                    row("grand", "gt3", "u4", 5, "userMessage", "孙分支问题"),
+                ]
+                db.executemany("INSERT INTO thread_items VALUES (?,?,?,?,?,?,?)", root_items + child_items + grand_items)
+                db.executemany("INSERT INTO thread_turns VALUES (?,?,?)", [
+                    ("root", "rt1", "completed"), ("root", "rt2", "completed"),
+                    ("child", "ct2", "completed"), ("grand", "gt3", "completed"),
+                ])
+
+            transcript = Reader(tmp_path).transcript("grand")
+            self.assertEqual([item["text"] for item in transcript], ["第一问", "第一答", "分支问题", "分支回答", "孙分支问题"])
+            self.assertEqual([item["owner"] for item in transcript], ["root", "root", "child", "child", "grand"])
+            self.assertEqual([item["turnId"] for item in transcript], ["rt1", "rt1", "ct2", "ct2", "gt3"])
+            self.assertEqual([item["status"] for item in transcript], ["completed"] * 5)
+            self.assertEqual([item["inherited"] for item in transcript], [True, True, True, True, False])
+            self.assertEqual(len({item["id"] for item in transcript}), len(transcript))
+
+    def test_transcript_returns_empty_for_unknown_thread_and_legacy_turn_is_blank(self):
+        with TemporaryDirectory() as folder:
+            tmp_path = Path(folder)
+            _db(tmp_path / "state_5.sqlite", """CREATE TABLE threads (
+              id TEXT PRIMARY KEY, rollout_path TEXT, name TEXT, title TEXT,
+              first_user_message TEXT, created_at INTEGER, updated_at INTEGER,
+              source TEXT, cwd TEXT, archived INTEGER, project_id TEXT,
+              attached_thread_parent_id TEXT
+            ); CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);""", [
+                ("root", "", "", "Root", "", 1, 2, "vscode", "/tmp", 0, None, None),
+            ])
+            history = tmp_path / "thread_history_1.sqlite"
+            with closing(sqlite3.connect(history)) as db, db:
+                db.executescript("""CREATE TABLE thread_items (
+                  thread_id TEXT, turn_id TEXT, item_id TEXT, rollout_ordinal INTEGER,
+                  created_at_ms INTEGER, item_json TEXT, item_type TEXT
+                ); CREATE TABLE thread_turns (
+                  thread_id TEXT, turn_id TEXT, status TEXT
+                );""")
+                db.execute("INSERT INTO thread_items VALUES (?,?,?,?,?,?,?)", ("root", "", "legacy-item", 1, 1000,
+                    json.dumps({"content": [{"type": "text", "text": "旧记录"}]}), "userMessage"))
+            reader = Reader(tmp_path)
+            self.assertEqual(reader.transcript("missing"), [])
+            self.assertEqual(reader.transcript("root")[0]["turnId"], "")
+
+    def test_legacy_transcript_does_not_import_parent_post_fork_turns(self):
+        with TemporaryDirectory() as folder:
+            tmp_path = Path(folder)
+            _db(tmp_path / "state_5.sqlite", """CREATE TABLE threads (
+              id TEXT PRIMARY KEY, rollout_path TEXT, name TEXT, title TEXT,
+              first_user_message TEXT, created_at INTEGER, updated_at INTEGER,
+              source TEXT, cwd TEXT, archived INTEGER, project_id TEXT,
+              attached_thread_parent_id TEXT
+            ); CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);""", [
+                ("root", "", "", "Root", "", 1, 8, "vscode", "/tmp", 0, None, None),
+                ("old", str(tmp_path / "old.jsonl"), "", "Old", "", 2, 7, "vscode", "/tmp", 0, None, None),
+            ])
+            # No exclusive marker represents the old projection format.
+            (tmp_path / "old.jsonl").write_text(json.dumps({"payload": {
+                "id": "old", "forked_from_id": "root",
+            }}) + "\n")
+            history = tmp_path / "thread_history_1.sqlite"
+            with closing(sqlite3.connect(history)) as db, db:
+                db.executescript("""CREATE TABLE thread_items (
+                  thread_id TEXT, turn_id TEXT, item_id TEXT, rollout_ordinal INTEGER,
+                  created_at_ms INTEGER, item_json TEXT, item_type TEXT
+                ); CREATE TABLE thread_turns (
+                  thread_id TEXT, turn_id TEXT, status TEXT
+                );""")
+                def row(owner, turn, item, ordinal, kind, text):
+                    payload = {"content": [{"type": "text", "text": text}]} if kind == "userMessage" else {"text": text}
+                    return owner, turn, item, ordinal, ordinal * 1000, json.dumps(payload), kind
+                root_items = [
+                    row("root", "r1", "same", 1, "userMessage", "相同原话"),
+                    row("root", "r1", "a1", 2, "agentMessage", "原始回答"),
+                    row("root", "r2", "u2", 3, "userMessage", "父会话后来新增的问题"),
+                    row("root", "r2", "a2", 4, "agentMessage", "父会话后来新增的回答"),
+                ]
+                old_items = [
+                    row("old", "r1", "same", 1, "userMessage", "相同原话"),
+                    row("old", "r1", "a1", 2, "agentMessage", "原始回答"),
+                    row("old", "o2", "same-new-id", 3, "userMessage", "相同原话"),
+                    row("old", "o2", "oa2", 4, "agentMessage", "分支自己的回答"),
+                ]
+                db.executemany("INSERT INTO thread_items VALUES (?,?,?,?,?,?,?)", root_items + old_items)
+                db.executemany("INSERT INTO thread_turns VALUES (?,?,?)", [
+                    ("root", "r1", "completed"), ("root", "r2", "completed"), ("old", "o2", "completed"),
+                ])
+            transcript = Reader(tmp_path).transcript("old")
+            self.assertEqual([item["text"] for item in transcript], ["相同原话", "原始回答", "相同原话", "分支自己的回答"])
+            self.assertEqual([item["owner"] for item in transcript], ["root", "root", "old", "old"])
+            # Different IDs and positions mean repeated text is retained.
+            self.assertEqual([item["id"] for item in transcript], [
+                "root:r1:same", "root:r1:a1", "old:o2:same-new-id", "old:o2:oa2",
+            ])
     def test_scan_uses_fork_marker_and_excludes_spawn_children(self):
         with TemporaryDirectory() as folder:
             tmp_path = Path(folder)

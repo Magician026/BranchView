@@ -55,8 +55,8 @@ function rpc(method,params={}){
     if(!window.webkit?.messageHandlers?.bridge)return reject(new Error('请从「枝图.app」打开本机会话。'));
     const timer=setTimeout(()=>{
       requests.delete(id);
-      reject(new Error(method==='fork'?'创建结果尚未确认，请先刷新检查，避免重复创建。':'等待本机服务超时，请刷新检查。'));
-    },method==='fork'?36000:20000);
+      reject(new Error((method==='fork'||method==='forkAt')?'创建结果尚未确认，请先刷新检查，避免重复创建。':'等待本机服务超时，请刷新检查。'));
+    },method==='fork'||method==='forkAt'?36000:20000);
     requests.set(id,{resolve,reject,timer});
     window.webkit.messageHandlers.bridge.postMessage({id,method,params});
   });
@@ -93,7 +93,7 @@ let W=252, H=140, compactMode=false;
 let bounds={w:1,h:1}, pan={x:0,y:0,z:1}, drag=null;
 const family = node=>node?.root?.all??[];
 const recent = arr=>[...arr].sort((a,b)=>b.updated-a.updated||b.created-a.created);
-const stamp = n=>n.forkTurn?'第 '+n.forkTurn+' 轮分出':n.fork?'共享原话':'分叉位置未知';
+const stamp = n=>n.quoteTurn?'第 '+n.quoteTurn+' 轮引用':n.forkTurn?'第 '+n.forkTurn+' 轮分出':n.fork?'共享原话':'分叉位置未知';
 function relativeDate(ts){
   const d=new Date(ts*1000), today=new Date();
   const days=Math.round((Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())-
@@ -175,7 +175,7 @@ function renderList(){
     // shortcut back to its complete tree from the destination project.
     const old=g.trees.get(n.root);
     if(!old||n===n.root||(old!==n.root&&n.updated>old.updated))g.trees.set(n.root,n);
-    if(term&&(matches.has(n.id)||[n.title,n.original,n.summary,g.name,n.first,n.last,n.fork].some(v=>v?.toLowerCase().includes(term))))g.hits.push(n);
+    if(term&&(matches.has(n.id)||[n.title,n.original,n.summary,g.name,n.first,n.last,n.fork,n.quote].some(v=>v?.toLowerCase().includes(term))))g.hits.push(n);
   }
   const ordered=[...groups.values()].sort((a,b)=>(!a.key)-(!b.key)||a.position-b.position||a.name.localeCompare(b.name,'zh'));
   if(!groups.has(project))project='*';
@@ -220,6 +220,8 @@ $('project').onchange=()=>{
   switchList();
 };
 function renderTop(){
+  $('read-root').hidden=!!selected;
+  $('read-root').disabled=!root||!!root.missing;
   $('open-root').disabled=!root||!!root.missing;
   $('recent').disabled=!root||root.all.length<2;
   $('empty').hidden=!!root;
@@ -247,6 +249,7 @@ function contours(){
   return '<svg class="contours" viewBox="0 0 180 115" aria-hidden="true" fill="none">'+lines.join('')+'</svg>';
 }
 function preview(n){
+  if(n.quote)return '“'+norm(n.quote)+'”';
   if(!n.parent) return n.agentSource?'从此子任务创建了独立会话。':norm(n.first)||(n.missing?'本机未找到原主线记录':'暂无提问记录');
   if(!n.fork) return norm(n.first)||'未找到共享的原话';
   const s=norm(n.fork).replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/\*\*|__|`/g,'');
@@ -380,9 +383,10 @@ function renderDetail(){
   const link=p?'<button class="line-link" data-parent="'+esc(p.id)+'">'+icon('branch',15)+'<span>'+esc(p.title)+'</span>'+icon('chevron',14)+'</button>':'';
   let body='';
   if(p){
-    const who=n.forkRole==='user'?'你':'Codex';
-    const provenance=n.forkConfidence==='shared'?' · 按共同记录定位':'';
-    body+=quoteBlock('fork',n.fork?stamp(n)+' · '+who+provenance:'分叉位置',n.fork||'没有可核对的共同消息，无法确定原句。',link);
+    const who=(n.quoteRole||n.forkRole)==='user'?'你':'Codex';
+    const provenance=!n.quote&&n.forkConfidence==='shared'?' · 按共同记录定位':'';
+    body+=quoteBlock(n.quote?'quote':'fork',n.quote||n.fork?stamp(n)+' · '+who+provenance:'分叉位置',n.quote||n.fork||'没有可核对的共同消息，无法确定原句。',link);
+    if(n.quote)body+='<button class="text-btn copy-citation" id="copy-quote">复制引用</button>';
   }
   body+=quoteBlock('first',p?'分支里的第一句':'主线里的第一句',n.first||(n.missing?'原会话不在本机索引中。':'这个分支还没有新的提问。'));
   if(n.last&&n.last!==n.first)body+=quoteBlock('last','最近一次提问',n.last);
@@ -391,7 +395,8 @@ function renderDetail(){
   if(n.status==='keep')note='手动标题和来源不确定的标题都会保留。';
   if(n.status==='restored')note='已恢复原名，今后保留此标题。';
   const blocked=n.archived?'已归档，请先在 Codex 取消归档':n.active?'等待当前回复结束':'';
-  el.innerHTML='<div class="detail-head"><span>'+icon(p?'branch':'layers',16)+(p?'分支详情':'主线详情')+'</span>'+$btn('close','关闭详情')+'</div>'+
+  el.innerHTML='<div class="detail-head"><span>'+icon(p?'branch':'layers',16)+(p?'分支详情':'主线详情')+'</span>'+
+    (n.missing?'':'<button id="read-node" class="text-btn">'+icon('bubble',15)+'完整对话</button>')+$btn('close','关闭详情')+'</div>'+
     '<div class="detail-scroll"><h2>'+esc(n.title)+'</h2><div class="sub">'+date(n.created,true)+' · '+n.count+' 次提问 · '+states[n.status]+'</div>'+
     (n.summary?'<p class="summary">'+icon('spark',16)+'<span>'+esc(n.summary)+'</span></p>':'')+'<hr><div class="timeline">'+body+'</div>'+
     (note?'<div class="detail-note">'+esc(note)+'</div>':'')+
@@ -400,18 +405,36 @@ function renderDetail(){
     (n.missing?'':'<div class="bottom">'+(blocked?'<small>'+blocked+'</small>':'')+
       '<button class="plain" id="fork-node" '+(blocked?'disabled':'')+'>'+icon('branch',16)+'新建分支</button>'+
       '<button class="primary" id="open-node">在 Codex 打开'+icon('open',16)+'</button></div>');
-  el.querySelector('.detail-head button').onclick=closeDetail;
-  if($('open-node'))$('open-node').onclick=()=>openThread(n);
-  if($('fork-node'))$('fork-node').onclick=()=>{
-    $('fork-title').textContent=n.title;
-    $('fork-project').textContent=projectLabel(n);
-    $('fork-dialog').dataset.source=n.id;
-    $('fork-dialog').showModal();
+  el.querySelector('.detail-head .icon').onclick=closeDetail;
+  if($('read-node'))$('read-node').onclick=()=>openConversation(n);
+  if($('copy-quote'))$('copy-quote').onclick=async()=>{
+    try{message(await rpc('copyQuote',{text:n.quote})==='copied'?'已复制引用。':'未能复制，请直接选择原文。');}
+    catch(e){message(e.message);}
   };
+  if($('open-node'))$('open-node').onclick=()=>openThread(n);
+  if($('fork-node'))$('fork-node').onclick=()=>confirmFork(n);
 }
+$('read-root').onclick=()=>openConversation(root);
 function closeDetail(){selected=null;renderList();renderTop();renderDetail();paint();}
 async function openThread(n){try{await rpc('open',{id:n.id});}catch(e){message(e.message);}}
-let creating=false;
+let creating=false,forkRequest=null;
+function confirmFork(n,selection=null){
+  const origin=selection?nodes.get(selection.owner):n;
+  if(!origin||creating)return;
+  forkRequest={id:n.id,...(selection?{selection}:{})};
+  $('fork-title').textContent=origin.title;
+  $('fork-project').textContent=projectLabel(origin)+(origin.id!==n.id?' · 原话所属会话':'');
+  $('fork-heading').textContent=selection?'从第 '+selection.turn+' 轮之后分支？':'从这里新建分支？';
+  $('fork-quote').hidden=!selection;
+  $('fork-quote').textContent=selection?.quote||'';
+  $('fork-error').hidden=true;
+  $('fork-create').hidden=false;
+  $('fork-description').textContent=selection?
+    (selection.status==='completed'?'保留到这一轮的完整回复':'这轮未正常完成，保留到它结束时已有的记录')+
+    '，后续轮次不会带入。原句会预填到 Codex 输入框，由你编辑和发送。':
+    '从这条会话的末尾继续，保留已有上下文。新分支将在 Codex 中打开，等你发送第一条消息。';
+  $('fork-dialog').showModal();
+}
 $('fork-cancel').onclick=()=>$('fork-dialog').close();
 $('fork-dialog').oncancel=e=>{if(creating)e.preventDefault();};
 $('fork-create').onclick=async()=>{
@@ -420,14 +443,20 @@ $('fork-create').onclick=async()=>{
   $('fork-create').disabled=$('fork-cancel').disabled=true;
   $('fork-create').textContent='正在创建…';
   try{
-    const result=await rpc('fork',{id:$('fork-dialog').dataset.source});
+    const quoted=!!forkRequest.selection;
+    const result=await rpc(quoted?'forkAt':'fork',forkRequest);
     $('fork-dialog').close();
+    if($('reader').open)$('reader').close();
     $('search').value='';matches.clear();searchSeq++;
     pendingChild=result.id;
     update(result.snapshot,true);
-    message(result.warning?'已新建分支。'+result.warning:result.opened?'已新建分支，正在打开 Codex。':'分支已创建。');
+    message(result.warning?'已新建分支。'+result.warning:result.opened?'已新建分支，正在打开 Codex。':
+      quoted?'分支已创建。未能打开 Codex，可在详情里复制引用并重新打开。':'分支已创建。');
   }catch(e){
-    $('fork-dialog').close();message(e.message);
+    if($('fork-dialog').open){
+      $('fork-error').textContent=e.message;$('fork-error').hidden=false;
+      $('fork-create').hidden=true;
+    }else message(e.message);
   }finally{
     creating=false;
     $('fork-create').disabled=$('fork-cancel').disabled=false;
@@ -462,7 +491,7 @@ function update(snapshot,force=false){
   if(!force&&signature===sig)return;
   signature=sig;
   const oldRoot=root?.id, oldSelected=selected?.id;
-  const viewData=()=>JSON.stringify(family(root).map(n=>[n.id,n.title,n.count,n.status,n.updated,n.fork,n.active,n.archived,n.project,n.first,n.last]));
+  const viewData=()=>JSON.stringify(family(root).map(n=>[n.id,n.title,n.count,n.status,n.updated,n.fork,n.active,n.archived,n.project,n.first,n.last,n.quote]));
   const oldData=viewData();
   tree(data);
   if(!roots.some(inScope)&&roots.length)scope='all';
@@ -487,7 +516,11 @@ async function poll(){
   if(loading)return;loading=true;
   try{update(await rpc('snapshot',{version}));}catch(e){warning(e.message);}finally{loading=false;}
 }
-window.focusSearch=()=>{if($('fork-dialog').open)return;if($('log').open)$('log').close();$('rail').hidden=false;$('search').focus();$('search').select();};
+window.focusSearch=()=>{
+  if($('fork-dialog').open)return;
+  if($('reader').open){$('find-text').focus();$('find-text').select();return;}
+  if($('log').open)$('log').close();$('rail').hidden=false;$('search').focus();$('search').select();
+};
 $('search').oninput=searchAll;
 $('sort').onclick=()=>{sortBySize=!sortBySize;renderList();};
 $('families').onclick=e=>{
@@ -525,7 +558,7 @@ document.addEventListener('click',async e=>{
       if(btn.classList.contains('expanded')){
         btn.previousElementSibling.textContent=btn.saved;btn.textContent='展开完整原话';btn.classList.remove('expanded');return;
       }
-      const values=await rpc('text',{id:selected.id});
+      const values=d.text==='quote'?{quote:selected.quote}:await rpc('text',{id:selected.id});
       btn.saved=btn.previousElementSibling.textContent;btn.previousElementSibling.textContent=values[d.text];
       btn.textContent='收起原话';btn.classList.add('expanded');
     }
@@ -560,6 +593,7 @@ vp.onpointerup=vp.onpointercancel=vp.onlostpointercapture=()=>{drag=null;vp.clas
 document.onkeydown=e=>{
   if($('confirm').open||$('log').open||$('fork-dialog').open||e.target===$('project'))return;
   if((e.metaKey||e.ctrlKey)&&e.key==='f'){e.preventDefault();window.focusSearch();return;}
+  if($('reader').open)return;
   if(e.key==='Escape'){
     if($('search').value){$('search').value='';searchAll();}
     else if(selected)closeDetail();

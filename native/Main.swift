@@ -7,6 +7,20 @@ private let pythonPath = [
 ].first(where: FileManager.default.isExecutableFile(atPath:)) ?? "/opt/homebrew/bin/python3"
 private let appearancePreferenceKey = "BranchView.appearance"
 
+// An explicit thread target with a draft only. No send or turn/start action.
+private func quotedThreadURL(id: String, text: String) -> URL? {
+    guard let target = UUID(uuidString: id), !text.isEmpty, text.unicodeScalars.count <= 2000 else { return nil }
+    let quote = text.components(separatedBy: "\n").map { "> " + $0 }.joined(separator: "\n") + "\n\n"
+    var parts = URLComponents()
+    parts.scheme = "codex"
+    parts.host = "threads"
+    parts.path = "/" + target.uuidString.lowercased()
+    parts.queryItems = [URLQueryItem(name: "prompt", value: quote)]
+    // URLSearchParams decodes a literal '+' as a space.
+    parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+    return parts.url
+}
+
 private enum AppearanceMode: String, CaseIterable {
     case system
     case light
@@ -122,6 +136,17 @@ final class BridgeProcess {
     }
 
     private func deliver(_ response: [String: Any]) {
+        if var result = response["result"] as? [String: Any],
+           let text = result.removeValue(forKey: "draft") as? String, let id = result["id"] as? String {
+            DispatchQueue.main.async { [weak self] in
+                var packet = response
+                let opened = quotedThreadURL(id: id, text: text).map { NSWorkspace.shared.open($0) } ?? false
+                result["opened"] = opened
+                packet["result"] = result
+                self?.deliver(packet)
+            }
+            return
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: response, options: []),
               let json = String(data: data, encoding: .utf8) else { return }
         DispatchQueue.main.async { [weak self] in
@@ -293,6 +318,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
               let method = body["method"] as? String,
               !method.isEmpty else { return }
         let params = body["params"] as? [String: Any] ?? [:]
+        if method == "copyQuote" {
+            guard let text = params["text"] as? String, !text.isEmpty, text.unicodeScalars.count <= 2000 else {
+                bridge.deliverResult(id: id.intValue, result: "failed")
+                return
+            }
+            let quote = text.components(separatedBy: "\n").map { "> " + $0 }.joined(separator: "\n") + "\n\n"
+            NSPasteboard.general.clearContents()
+            let ok = NSPasteboard.general.setString(quote, forType: .string)
+            bridge.deliverResult(id: id.intValue, result: ok ? "copied" : "failed")
+            return
+        }
         if method == "theme" {
             guard let raw = params["mode"] as? String,
                   let mode = AppearanceMode(rawValue: raw) else {

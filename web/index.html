@@ -8,6 +8,7 @@
   <title>枝图</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
+  <script src="conversation.js" defer></script>
 </head>
 <body>
   <aside id="rail">
@@ -45,6 +46,7 @@
     <header class="top">
       <button class="icon" id="panel" data-icon="panel" title="收起或展开主线列表" aria-label="切换主线列表"></button>
       <div id="heading"></div>
+      <button class="plain" id="read-root"><span data-icon="bubble"></span>完整对话</button>
       <button class="plain" id="recent"><span data-icon="target"></span>最近分支</button>
       <button class="primary" id="open-root">打开主线<span data-icon="open"></span></button>
     </header>
@@ -68,10 +70,35 @@
     <div id="warning" hidden></div>
   </main>
   <dialog id="log"><div id="log-body"></div></dialog>
+  <dialog id="reader" aria-labelledby="reader-heading">
+    <header class="read-head">
+      <div class="read-identity"><span data-icon="bubble"></span><div><h2 id="reader-heading">完整对话</h2><small id="read-meta"></small></div></div>
+      <div id="read-query">
+        <span data-icon="search"></span><input id="find-text" type="search" aria-label="查找对话内容" placeholder="在对话中查找" autocomplete="off">
+        <small id="read-hits"></small>
+        <button class="icon" id="read-prev" data-icon="chevron" aria-label="上一个匹配" disabled></button>
+        <button class="icon" id="read-next" data-icon="chevron" aria-label="下一个匹配" disabled></button>
+      </div>
+      <button class="icon" id="read-refresh" data-icon="refresh" aria-label="刷新完整对话" title="刷新完整对话"></button>
+      <button class="icon" id="read-close" data-icon="close" aria-label="关闭完整对话" autofocus></button>
+    </header>
+    <div class="read-body">
+      <aside id="read-index"><h3>对话目录</h3><nav id="turns" aria-label="跳到某一轮"></nav></aside>
+      <section id="read-scroll" tabindex="0" aria-label="完整对话正文"><div id="messages"></div></section>
+    </div>
+    <div class="read-bottom" id="read-dialog-actions">
+      <span data-icon="branch"></span><span id="read-guide" role="status">选中消息中的一句话，即可从该轮新建分支。</span>
+      <button class="text-btn" id="read-jump" hidden>跳到分叉处</button>
+      <button class="text-btn" id="read-end">跳到末尾</button>
+      <button class="primary" id="read-fork" disabled>引用并分支<span data-icon="arrow"></span></button>
+    </div>
+  </dialog>
   <dialog id="fork-dialog" aria-labelledby="fork-heading">
     <h2 id="fork-heading">从这里新建分支？</h2>
     <div class="fork-origin"><span data-icon="branch"></span><div><b id="fork-title"></b><small id="fork-project"></small></div></div>
-    <p>从这条会话的末尾继续，保留已有上下文。新分支将在 Codex 中打开，等你发送第一条消息。</p>
+    <blockquote id="fork-quote" hidden></blockquote>
+    <p id="fork-description"></p>
+    <div id="fork-error" role="alert" hidden></div>
     <div class="actions"><button class="plain" id="fork-cancel" autofocus>取消</button><button class="primary" id="fork-create">创建并打开</button></div>
   </dialog>
   <dialog id="confirm"><h2>恢复原名？</h2><p id="confirm-text"></p><div class="actions"><button class="plain" id="cancel">取消</button><button class="primary" id="apply">恢复并保留</button></div></dialog>

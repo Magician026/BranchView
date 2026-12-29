@@ -265,8 +265,9 @@ def fork_thread(
     project_id: str = "",
     *,
     home: Path | None = None,
+    last_turn_id: str | None = None,
 ) -> dict[str, Any]:
-    """Create one persistent fork at the source thread's latest turn.
+    """Create one persistent fork, optionally ending at a completed turn.
 
     The app-server owns fork creation and project inheritance.  This function
     performs one fork request only, so a timeout is surfaced instead of being
@@ -280,6 +281,8 @@ def fork_thread(
     if not isinstance(project_id, str):
         raise TypeError("project_id must be a string")
     source_id = thread_id.strip()
+    if last_turn_id is not None and (not isinstance(last_turn_id, str) or not last_turn_id.strip()):
+        raise ValueError("请选择有效的对话轮次。")
     requested_name = default_name.strip()
     requested_project = project_id.strip()
     warning = ""
@@ -292,18 +295,24 @@ def fork_thread(
         if _thread_id(source) != source_id:
             raise ForkVerificationError("Codex 返回的源会话与所选会话不一致，请刷新后重试")
         source_project = _project_id(source)
-        fork_response = server.call("thread/fork", {
+        params = {
             "threadId": source_id,
             "deferGoalContinuation": True,
             "ephemeral": False,
             "excludeTurns": True,
             "attachToSource": False,
-        })
+        }
+        if last_turn_id is not None:
+            # Never retry a rejected historic fork at the end of the thread.
+            params["lastTurnId"] = last_turn_id
+        fork_response = server.call("thread/fork", params)
         child = _thread_from_response(fork_response)
         child_id = _thread_id(child)
         if child_id == source_id:
             raise ForkVerificationError("Codex 返回的分支 ID 与源会话相同，请刷新后核查")
         fork_parent = child.get("forkedFromId")
+        if fork_parent is not None and fork_parent != source_id:
+            raise ForkVerificationError("分支来源与所选会话不一致，请刷新后核查")
         try:
             verification_response = server.call(
                 "thread/read", {"threadId": child_id, "includeTurns": False}

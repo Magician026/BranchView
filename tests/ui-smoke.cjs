@@ -100,9 +100,26 @@ async function main() {
         queueMicrotask(() => window.receiveNative({ id, result: found }));
         return;
       }
-      if(method==='fork'){
-        const parent=rows.find(n=>n.id===params.id);
-        const child={...parent,id:'created-'+parent.id,parent:parent.id,title:parent.title+' (2)',first:'',last:'',status:'waiting',count:0,fork:parent.first};
+      if(method==='transcript'){
+        const turns=[
+          ['为第一次来访的朋友安排一条老城漫步路线，有半天时间。','我会从河岸出发，先穿过老街，最后走到旧车站。沿途可以把书店作为休息点。'],
+          ['从河岸走到书店，大概要留多久？','河岸到书店大约步行 25 分钟。如果中途在桥边停留拍照，建议预留 40 分钟。'],
+          ['地图上怎么区分路线和停留点？','用一条深绿实线表示步行路线，浅蓝色标注水岸。停留点用带编号的圆点，放在路线的外侧。'],
+          ['如果中午开始下雨，应该在哪里调整路线？','先在书店避雨，再沿有顶的骑楼走到车站。可以把河岸段挪到返程。'],
+          ['能否在地图旁加个简洁的图例？','建议只保留三个符号，分别代表步行、停留和室内空间。'],
+          ['怎么标出步行方向？','先核对 🗺️ C++ & #路线，然后继续。<img src=x onerror=alert(1)>'],
+          ['哪里适合拍一张全景？','回复中'],
+        ];
+        const result=turns.flatMap((pair,k)=>pair.map((text,j)=>({
+          id:'message-'+k+'-'+j,turn:k+1,turnId:'turn-'+k,owner:k<2?'city':params.id,
+          inherited:k<2&&params.id!=='city',role:j?'assistant':'user',text,status:k===6?'inProgress':'completed',
+        })));
+        queueMicrotask(()=>window.receiveNative({id,result}));return;
+      }
+      if(method==='fork'||method==='forkAt'){
+        const choice=params.selection;
+        const parent=rows.find(n=>n.id===(choice?.owner||params.id));
+        const child={...parent,id:(choice?'quoted-':'created-')+parent.id,parent:parent.id,title:parent.title+' (2)',first:'',last:'',status:'waiting',count:0,fork:parent.first,quote:choice?.quote,quoteTurn:choice?.turn};
         rows.push(child);
         const snapshot={rows,checked:Math.floor(Date.now()/1000),enabled:true,version:[2]};
         setTimeout(()=>window.receiveNative({id,result:{id:child.id,opened:true,warning:'',snapshot}}),80);
@@ -218,7 +235,29 @@ async function main() {
   await page.locator('#panel').click();
   assert.equal(await page.locator('#rail').isHidden(), false, 'sidebar should reopen');
 
+  page.setDefaultTimeout(5500);
   const out = previewDir || path.join(rootDir, '..', '..', 'work', 'ui-smoke');
+  const selectText=async (position,text)=>{
+    await page.locator('[data-entry="'+position+'"]').evaluate((block,text)=>{
+      const node=block.firstChild,start=node.nodeValue.indexOf(text);
+      const range=document.createRange();
+      range.setStart(node,start);range.setEnd(node,start+text.length);
+      const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+    },text);
+    await page.waitForSelector('#read-fork:enabled',{timeout:3000});
+  };
+  await page.locator('#read-root').click();
+  await page.waitForSelector('#reader[open] .passage');
+  assert.equal(await page.locator('.passage').count(),14);
+  assert.equal(await page.locator('.passage img').count(),0,'treat all message text as data');
+  await page.fill('#find-text','C++ &');
+  await page.waitForSelector('.passage mark.current-hit');
+  assert.equal(await page.locator('.current-hit').innerText(),'C++ &');
+  await page.fill('#find-text','');
+  await page.waitForSelector('.passage mark',{state:'detached'});
+  await page.locator('[data-cite="13"]').evaluate(b=>b.click());
+  assert(await page.locator('#read-fork').isDisabled());
+  await page.locator('#read-close').click();
   if (process.env.PREVIEW_DIR || process.env.WRITE_PREVIEWS === '1') {
     fs.mkdirSync(out, { recursive: true });
     await page.mouse.move(1190, 740);
@@ -231,6 +270,17 @@ async function main() {
     await page.locator('.card[data-id="map"]').click();
     await page.waitForSelector('#detail h2');
     await page.screenshot({ path: path.join(out, 'inspector.png'), fullPage: true });
+    await page.locator('#read-node').click();
+    await page.locator('#turns [data-turn="0"]').click();
+    await selectText(3,'如果中途在桥边停留拍照，建议预留 40 分钟。');
+    await page.mouse.move(1190,740);
+    await page.waitForTimeout(220);
+    await page.screenshot({path:path.join(out,'conversation.png'),fullPage:true});
+    await page.locator('#read-fork').click();
+    assert.match(await page.locator('#fork-project').innerText(),/原话所属/);
+    assert.match(await page.locator('#fork-heading').innerText(),/第 2 轮/);
+    await page.locator('#fork-cancel').click();
+    await page.locator('#read-close').click();
   }
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:940, height:620});
@@ -269,6 +319,19 @@ async function main() {
   await page.locator('.item[data-id="created-solo"]').click();
   assert.equal(await page.locator('.card').count(),3,'project filter must preserve ancestry');
   assert(await page.locator('#fork-node').isDisabled(),'avoid forking a running thread');
+  await page.locator('#read-node').click();
+  await page.locator('#read-end').click();
+  await selectText(11,'C++ & #路线');
+  await page.locator('#read-fork').click();
+  assert.equal(await page.locator('#fork-quote').textContent(),'C++ & #路线');
+  await page.locator('#fork-create').evaluate(b=>{b.click();b.click();});
+  await page.waitForSelector('#reader',{state:'hidden',timeout:3000});
+  assert.equal(await page.locator('#detail .quote').first().innerText(),'C++ & #路线');
+  const anchors=await page.evaluate(()=>window.__branchViewSmoke.calls.filter(c=>c.method==='forkAt'));
+  assert.equal(anchors.length,1);
+  assert.equal(anchors[0].params.selection.turnId,'turn-5');
+  assert.equal(anchors[0].params.selection.start,Array.from('先核对 🗺️ ').length);
+  assert.equal(anchors[0].params.selection.quote,'C++ & #路线');
   await page.evaluate(()=>update({rows:[],enabled:true,version:[4,0,'',1],checked:1},true));
   assert.equal(await page.locator('#empty b').innerText(),'还没有本机会话');
   console.log(JSON.stringify({ok:true,largeTreeCards,sidebar:10,themeCalls:themeCalls.length,previewDir:out}));

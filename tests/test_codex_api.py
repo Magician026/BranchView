@@ -66,6 +66,20 @@ class RenameTests(unittest.TestCase):
 
 
 class ForkTests(unittest.TestCase):
+    def test_rejected_turn_never_falls_back_to_latest(self):
+        from unittest.mock import MagicMock
+        mock = MagicMock()
+        mock.call.side_effect = [response("主线","source"),codex_api.CodexRpcError("turn not found")]
+        with patch.object(codex_api, "_AppServer") as api:
+            api.return_value.__enter__.return_value = mock
+            with self.assertRaises(codex_api.CodexRpcError):
+                codex_api.fork_thread("source","主线 (2)",last_turn_id="earlier")
+        self.assertEqual(mock.call.call_count,2)
+        method, params = mock.call.call_args.args
+        self.assertEqual(method,"thread/fork")
+        self.assertEqual(params["lastTurnId"],"earlier")
+        self.assertNotIn("beforeTurnId",params)
+
     def test_source_id_mismatch_aborts_before_fork(self):
         FakeSession.calls = []
         FakeSession.replies = [response("主线", "other")]
