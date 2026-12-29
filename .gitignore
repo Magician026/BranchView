@@ -14,3 +14,4 @@ titles.json
 node_modules/
 build/
 dist/
+!runtime/licenses/LICENSE.sqlite.txt

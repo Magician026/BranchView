@@ -5,8 +5,9 @@
   <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>枝图</title>
+  <title>枝图 · BranchView</title>
   <link rel="stylesheet" href="style.css">
+  <script src="i18n.js" defer></script>
   <script src="app.js" defer></script>
   <script src="conversation.js" defer></script>
 </head>
@@ -20,50 +21,55 @@
         <circle cx="11" cy="8.5" r="2.6" stroke="#f6fffb" stroke-width="1.8" fill="none"/>
         <circle cx="11" cy="23" r="3.2" fill="#f6fffb"/><path d="m22 4 1.6 3.4L27 9l-3.4 1.6L22 14l-1.6-3.4L17 9l3.4-1.6Z" fill="#ffce8c"/>
       </svg>
-      <strong>枝图</strong><span>BranchView</span>
-      <button id="sync" class="icon" title="重新读取 Codex" aria-label="重新读取 Codex" data-icon="refresh"></button>
+      <strong data-i18n="brand">枝图</strong><span>BranchView</span>
+      <button id="sync" class="icon" data-i18n-title="refresh" data-i18n-aria="refresh" data-icon="refresh"></button>
     </header>
-    <div id="query"><span data-icon="search"></span><input type="search" id="search" placeholder="搜索标题、原话或项目" autocomplete="off" aria-label="搜索会话"><kbd>⌘ F</kbd></div>
-    <div id="scope" role="group" aria-label="会话范围">
-      <button data-scope="trees" aria-pressed="true"><span data-icon="branch"></span>有分支</button>
-      <button data-scope="all" aria-pressed="false"><span data-icon="bubble"></span>全部会话</button>
+    <div id="query"><span data-icon="search"></span><input type="search" id="search" data-i18n-placeholder="searchPlaceholder" autocomplete="off" data-i18n-aria="searchLabel"><kbd>⌘ F</kbd></div>
+    <div id="scope" role="group" data-i18n-aria="withBranches">
+      <button data-scope="trees" aria-pressed="true"><span data-icon="branch"></span><span data-i18n="withBranches">有分支</span></button>
+      <button data-scope="all" aria-pressed="false"><span data-icon="bubble"></span><span data-i18n="allThreads">全部会话</span></button>
     </div>
     <div id="list-head">
-      <label id="project-menu"><span id="list-title">全部项目</span><span data-icon="chevron"></span><select id="project" aria-label="筛选 Codex 项目"><option value="*">全部项目</option></select></label>
-      <button id="sort" title="切换项目内的排列方式">最近更新</button><span id="match-count" hidden></span>
+      <label id="project-menu"><span id="list-title">全部项目</span><span data-icon="chevron"></span><select id="project" data-i18n-aria="filterProjects"><option value="*">全部项目</option></select></label>
+      <button id="sort" data-i18n-title="recent">最近更新</button><span id="match-count" hidden></span>
     </div>
-    <nav id="families" aria-label="按 Codex 项目分组的主线与搜索结果"></nav>
+    <nav id="families" data-i18n-aria="filterProjects"></nav>
     <footer>
-      <button class="footer-btn" id="history"><span data-icon="spark"></span><span>自动命名</span><span id="activity"></span><span data-icon="chevron"></span></button>
-      <div id="appearance" role="group" aria-label="外观模式">
-        <button data-mode="system" title="跟随 macOS 外观"><span data-icon="screen"></span>系统</button>
-        <button data-mode="light" title="使用浅色外观"><span data-icon="sun"></span>浅色</button>
-        <button data-mode="dark" title="使用深色外观"><span data-icon="moon"></span>深色</button>
+      <button class="footer-btn" id="history"><span data-icon="spark"></span><span data-i18n="autoNaming">自动命名</span><span id="activity"></span><span data-icon="chevron"></span></button>
+      <div id="appearance" role="group" data-i18n-aria="followSystem">
+        <button data-mode="system" data-i18n-title="followSystem"><span data-icon="screen"></span><span data-i18n="system">系统</span></button>
+        <button data-mode="light"><span data-icon="sun"></span><span data-i18n="light">浅色</span></button>
+        <button data-mode="dark"><span data-icon="moon"></span><span data-i18n="dark">深色</span></button>
+      </div>
+      <div id="language" role="group" data-i18n-aria="language">
+        <button data-language-mode="system" data-i18n="system">系统</button>
+        <button data-language-mode="zh" data-i18n="zh">中文</button>
+        <button data-language-mode="en" data-i18n="en">EN</button>
       </div>
     </footer>
   </aside>
   <main>
     <header class="top">
-      <button class="icon" id="panel" data-icon="panel" title="收起或展开主线列表" aria-label="切换主线列表"></button>
+      <button class="icon" id="panel" data-icon="panel" data-i18n-title="toggleList" data-i18n-aria="toggleList"></button>
       <div id="heading"></div>
-      <button class="plain" id="read-root"><span data-icon="bubble"></span>完整对话</button>
-      <button class="plain" id="recent"><span data-icon="target"></span>最近分支</button>
-      <button class="primary" id="open-root">打开主线<span data-icon="open"></span></button>
+      <button class="plain" id="read-root"><span data-icon="bubble"></span><span data-i18n="fullConversation">完整对话</span></button>
+      <button class="plain" id="recent"><span data-icon="target"></span><span data-i18n="recentBranch">最近分支</span></button>
+      <button class="primary" id="open-root"><span data-i18n="openMain">打开主线</span><span data-icon="open"></span></button>
     </header>
     <section id="stage">
       <div id="viewport">
-        <div class="canvas-label"><span data-icon="graph"></span>分支全景<span class="sep"></span><span id="stats">正在读取</span></div>
+        <div class="canvas-label"><span data-icon="graph"></span><span data-i18n="branchOverview">分支全景</span><span class="sep"></span><span id="stats">正在读取</span></div>
         <div id="world"><svg id="edges" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="nodes"></div></div>
         <div id="tools">
-          <button class="icon" id="minus" title="缩小" aria-label="缩小" data-icon="minus"></button>
-          <button id="percent" title="原始比例">100%</button>
-          <button class="icon" id="plus" title="放大" aria-label="放大" data-icon="plus"></button>
+          <button class="icon" id="minus" data-i18n-title="zoomOut" data-i18n-aria="zoomOut" data-icon="minus"></button>
+          <button id="percent" data-i18n-title="resetZoom">100%</button>
+          <button class="icon" id="plus" data-i18n-title="zoomIn" data-i18n-aria="zoomIn" data-icon="plus"></button>
           <i></i>
-          <button class="icon" id="fit" title="显示完整分支树" aria-label="适应画布" data-icon="fit"></button>
-          <button class="icon" id="orient" title="切换横向或纵向排列" aria-label="切换排列方向" data-icon="layout"></button>
+          <button class="icon" id="fit" data-i18n-title="fitTree" data-i18n-aria="fitTree" data-icon="fit"></button>
+          <button class="icon" id="orient" data-i18n-title="toggleLayout" data-i18n-aria="toggleLayout" data-icon="layout"></button>
         </div>
-        <div id="empty"><span data-icon="branch"></span><b>正在读取 Codex</b><span>只查看本机的分支和主线</span></div>
-        <div class="hint"><span data-icon="move"></span>拖动平移<span class="sep"></span>点卡片查看原话或新建分支</div>
+        <div id="empty"><span data-icon="branch"></span><b data-i18n="loadingCodex">正在读取 Codex</b><span data-i18n="localOnly">只查看本机的分支和主线</span></div>
+        <div class="hint"><span data-icon="move"></span><span data-i18n="panHint">拖动平移</span><span class="sep"></span><span data-i18n="cardHint">点卡片查看原话或新建分支</span></div>
       </div>
       <aside id="detail" hidden></aside>
     </section>
@@ -74,23 +80,23 @@
     <header class="read-head">
       <div class="read-identity"><span data-icon="bubble"></span><div><h2 id="reader-heading">完整对话</h2><small id="read-meta"></small></div></div>
       <div id="read-query">
-        <span data-icon="search"></span><input id="find-text" type="search" aria-label="查找对话内容" placeholder="在对话中查找" autocomplete="off">
+        <span data-icon="search"></span><input id="find-text" type="search" data-i18n-aria="findContent" data-i18n-placeholder="findPlaceholder" autocomplete="off">
         <small id="read-hits"></small>
-        <button class="icon" id="read-prev" data-icon="chevron" aria-label="上一个匹配" disabled></button>
-        <button class="icon" id="read-next" data-icon="chevron" aria-label="下一个匹配" disabled></button>
+        <button class="icon" id="read-prev" data-icon="chevron" data-i18n-aria="previous" disabled></button>
+        <button class="icon" id="read-next" data-icon="chevron" data-i18n-aria="next" disabled></button>
       </div>
-      <button class="icon" id="read-refresh" data-icon="refresh" aria-label="刷新完整对话" title="刷新完整对话"></button>
-      <button class="icon" id="read-close" data-icon="close" aria-label="关闭完整对话" autofocus></button>
+      <button class="icon" id="read-refresh" data-icon="refresh" data-i18n-aria="refreshTranscript" data-i18n-title="refreshTranscript"></button>
+      <button class="icon" id="read-close" data-icon="close" data-i18n-aria="closeTranscript" autofocus></button>
     </header>
     <div class="read-body">
-      <aside id="read-index"><h3>对话目录</h3><nav id="turns" aria-label="跳到某一轮"></nav></aside>
-      <section id="read-scroll" tabindex="0" aria-label="完整对话正文"><div id="messages"></div></section>
+      <aside id="read-index"><h3 data-i18n="index">对话目录</h3><nav id="turns" data-i18n-aria="jumpTurn"></nav></aside>
+      <section id="read-scroll" tabindex="0" data-i18n-aria="transcript"><div id="messages"></div></section>
     </div>
     <div class="read-bottom" id="read-dialog-actions">
       <span data-icon="branch"></span><span id="read-guide" role="status">选中消息中的一句话，即可从该轮新建分支。</span>
-      <button class="text-btn" id="read-jump" hidden>跳到分叉处</button>
-      <button class="text-btn" id="read-end">跳到末尾</button>
-      <button class="primary" id="read-fork" disabled>引用并分支<span data-icon="arrow"></span></button>
+      <button class="text-btn" id="read-jump" data-i18n="jumpFork" hidden>跳到分叉处</button>
+      <button class="text-btn" id="read-end" data-i18n="jumpEnd">跳到末尾</button>
+      <button class="primary" id="read-fork" disabled><span data-i18n="quoteFork">引用并分支</span><span data-icon="arrow"></span></button>
     </div>
   </dialog>
   <dialog id="fork-dialog" aria-labelledby="fork-heading">
@@ -99,9 +105,9 @@
     <blockquote id="fork-quote" hidden></blockquote>
     <p id="fork-description"></p>
     <div id="fork-error" role="alert" hidden></div>
-    <div class="actions"><button class="plain" id="fork-cancel" autofocus>取消</button><button class="primary" id="fork-create">创建并打开</button></div>
+    <div class="actions"><button class="plain" id="fork-cancel" data-i18n="cancel" autofocus>取消</button><button class="primary" id="fork-create">创建并打开</button></div>
   </dialog>
-  <dialog id="confirm"><h2>恢复原名？</h2><p id="confirm-text"></p><div class="actions"><button class="plain" id="cancel">取消</button><button class="primary" id="apply">恢复并保留</button></div></dialog>
+  <dialog id="confirm"><h2 data-i18n="restoreQuestion">恢复原名？</h2><p id="confirm-text"></p><div class="actions"><button class="plain" id="cancel" data-i18n="cancel">取消</button><button class="primary" id="apply" data-i18n="restoreKeep">恢复并保留</button></div></dialog>
   <div role="status" id="toast" hidden></div>
 </body>
 </html>

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas · 讨论与想法
+    url: https://github.com/Magician026/BranchView/discussions
+    about: Ask questions or discuss workflows in GitHub Discussions.

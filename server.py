@@ -22,6 +22,34 @@ from reader import Reader
 
 HOME = Path.home() / ".codex"
 DATA = Path.home() / "Library" / "Application Support" / "枝图"
+ERROR_MESSAGES = {
+    "service_unavailable": "无法读取本机索引。请打开 Codex，再刷新。",
+    "model_required": "请先选择一个本地模型，再开启自动命名。",
+    "invalid_endpoint": "模型服务地址必须是本机 HTTP 地址。",
+    "invalid_model": "模型名称无效，请重新选择。",
+    "invalid_provider": "不支持的本地模型服务。",
+    "invalid_language": "不支持的命名语言。",
+    "model_unavailable": "本机模型服务暂不可用，已保留原名。",
+    "invalid_model_output": "本机模型返回格式无效，已保留原名。",
+    "invalid_title": "建议标题与已有名称重复或格式异常，保留原名。",
+    "waiting_for_content": "等待分支里出现第一条新问题。",
+    "generation_failed": "本机模型暂时没有给出可用标题。",
+    "history_unavailable": "命名历史暂时不可读，已暂停写入。",
+}
+ERROR_MESSAGES_EN = {
+    "service_unavailable": "Cannot load the local index. Open Codex and refresh.",
+    "model_required": "Choose a local model before enabling automatic naming.",
+    "invalid_endpoint": "The model endpoint must be an HTTP address on this Mac.",
+    "invalid_model": "The model name is invalid.",
+    "invalid_provider": "This local model provider is not supported.",
+    "invalid_language": "This naming language is not supported.",
+    "model_unavailable": "The local model service is unavailable. The original title was kept.",
+    "invalid_model_output": "The local model returned an invalid format. The original title was kept.",
+    "waiting_for_content": "The branch has no new request yet.",
+    "invalid_title": "The generated title was not safe or distinct, so the original title was kept.",
+    "generation_failed": "The title could not be generated and the original title was kept.",
+    "history_unavailable": "The naming history is unavailable, so title writes are paused.",
+}
 
 
 def fingerprint(row):
@@ -69,15 +97,36 @@ class BranchService:
         self.home = Path(home)
         self.folder = Path(folder)
         self.path = self.folder / "titles.json"
-        self.state = {"enabled": True, "records": {}}
+        self.state = {"enabled": False, "records": {}, "naming": dict(naming.DEFAULT_CONFIG),
+                      "enabledByUser": False, "schemaVersion": 2}
         if self.path.is_file():
-            self.state = json.loads(self.path.read_text(encoding="utf-8"))
+            try:
+                loaded = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, TypeError):
+                loaded = {}
+            if isinstance(loaded, dict):
+                self.state.update(loaded)
+            # Legacy files only had an enabled boolean. Treat an old true
+            # value as an unconfirmed preference and disable it on migration.
+            if not isinstance(loaded, dict) or loaded.get("enabledByUser") is not True:
+                if self.state.get("enabled") is True:
+                    self.state["legacyEnabled"] = True
+                self.state["enabled"] = False
+                self.state["enabledByUser"] = False
+            try:
+                self.state["naming"] = naming.normalise_config(self.state.get("naming"))
+            except naming.NamingError:
+                self.state["naming"] = dict(naming.DEFAULT_CONFIG)
+            if not self.state["naming"]["model"] or self.state.get("enabled") is not True:
+                self.state["enabled"] = False
+            self.state.setdefault("records", {})
         self.reader = Reader(self.home)
         self.rows = {}
         self.history = {}
         self.anchors = {}
         self.checked = 0
         self.problem = ""
+        self.problem_code = ""
         self.busy = ""
         self.revision = 0
         self.lock = threading.RLock()
@@ -110,6 +159,7 @@ class BranchService:
             self.rows, self.history = rows, history
             self.checked = time.time()
             self.problem = problem
+            self.problem_code = "history_unavailable" if problem else ""
 
     def current(self, row):
         if row["id"] == self.busy:
@@ -122,6 +172,7 @@ class BranchService:
             "id", "parent", "created", "updated", "archived", "project",
             "forkRole", "forkTurn", "forkConfidence", "count", "active")}
         data["title"] = display(row)
+        data["untitled"] = not (row["name"] or row["title"].strip())
         data["projectId"] = row.get("projectId", "")
         data["projectPosition"] = row.get("projectPosition", 0)
         data["missing"] = row.get("missing", False)
@@ -139,21 +190,29 @@ class BranchService:
             data.update(original=rec["old"], summary=rec.get("summary", ""), changed=rec["time"])
         if kind == "failed":
             data["note"] = rec.get("note", "上次写入未确认，请核对标题后重试。")
+            data["noteCode"] = rec.get("noteCode", "generation_failed")
         return data
 
     def snapshot(self, previous=None):
         with self.lock:
             version = [self.revision, self.busy, self.problem, int(self.checked)]
             result = {"version": version, "checked": int(self.checked),
-                      "enabled": self.state["enabled"], "error": self.problem}
+                      "enabled": self.state["enabled"], "error": self.problem,
+                      "errorCode": self.problem_code if self.problem else "",
+                      "naming": {**self.state.get("naming", naming.DEFAULT_CONFIG),
+                                 "model": self.state.get("naming", {}).get("model", "")},
+                      "errorMessages": {code: {"zh": text, "en": ERROR_MESSAGES_EN.get(code, text)}
+                                        for code, text in ERROR_MESSAGES.items()}}
             if previous != version:
                 result["rows"] = [self.public(r) for r in self.rows.values()]
             return result
 
-    def write(self, row, title, summary):
+    def write(self, row, title, summary, expected_config=None):
         """Check the latest index and journal the original before any external write."""
         with self.lock:
             if not self.state["enabled"] or self.problem:
+                return False
+            if expected_config is not None and self.state.get("naming") != expected_config:
                 return False
             tid = row["id"]
             prior = self.state["records"].get(tid)
@@ -201,21 +260,27 @@ class BranchService:
             parent = self.rows.get(row["parent"])
             siblings = [display(m) for m in self.rows.values()
                         if m["parent"] == row["parent"] and m["id"] != tid]
+            expected_config = dict(self.state.get("naming", naming.DEFAULT_CONFIG))
         try:
-            title, summary = naming.generate(row, display(parent) if parent else "", siblings)
+            title, summary = naming.generate(row, display(parent) if parent else "", siblings,
+                                             config=expected_config)
             with self.lock:
-                if not self.write(row, title, summary):
+                if not self.write(row, title, summary, expected_config):
                     self.wake.set()
                     return False
         except (naming.NamingError, codex_api.CodexApiError, OSError, ValueError) as e:
             with self.lock:
+                if not self.state["enabled"] or self.state.get("naming") != expected_config:
+                    return False
                 if isinstance(e, naming.NamingError):
-                    if "Ollama" in str(e):
+                    if e.code in {"model_unavailable", "invalid_model_output"}:
                         self.retry_at = time.time() + 180
                         self.problem = str(e)
+                        self.problem_code = e.code
                         return False
                     self.state["records"][tid] = {"stage": "failed", "check": fingerprint(row),
-                                                "note": str(e), "title": "", "old": row["name"]}
+                                                "note": str(e), "noteCode": e.code,
+                                                "title": "", "old": row["name"]}
                 else:
                     rec = self.state["records"].setdefault(tid, {"stage": "failed", "title": "",
                           "old": row["name"], "check": fingerprint(row)})
@@ -233,12 +298,14 @@ class BranchService:
             try:
                 self.refresh()
                 if self.retry_at > time.time():
-                    self.problem = "正在等待本机 Ollama，稍后会自动重试。"
+                    self.problem = "正在等待本机模型服务，稍后会自动重试。"
+                    self.problem_code = "model_unavailable"
                 while not self.wake.is_set() and self.work_one():
                     if time.time() - self.checked > 25:
                         self.refresh()
             except Exception as exc:
                 self.problem = f"暂时无法更新本机索引（{type(exc).__name__}）。请确认 Codex 已启动，再刷新。"
+                self.problem_code = "service_unavailable"
             self.wake.wait(25)
 
     @staticmethod
@@ -375,13 +442,37 @@ class BranchService:
     def handle(self, method, params):
         if method == "snapshot":
             return self.snapshot(params.get("version"))
+        if method == "models":
+            # Discovery is a local HTTP request. Do not hold the service lock
+            # while it runs so refresh and the naming worker keep progressing.
+            with self.lock:
+                config = {**self.state.get("naming", naming.DEFAULT_CONFIG), **params}
+            try:
+                return naming.list_models(config)
+            except naming.NamingError as exc:
+                raise ValueError(ERROR_MESSAGES.get(exc.code, str(exc))) from exc
         with self.lock:
             if method == "refresh":
                 self.retry_at = 0
                 self.wake.set()
                 return True
             if method == "automatic":
-                self.state["enabled"] = params.get("enabled") is True
+                config = dict(self.state.get("naming", naming.DEFAULT_CONFIG))
+                for key in ("provider", "endpoint", "model", "language"):
+                    if key in params:
+                        config[key] = params[key]
+                try:
+                    config = naming.normalise_config(config)
+                except naming.NamingError as exc:
+                    raise ValueError(ERROR_MESSAGES.get(exc.code, str(exc))) from exc
+                requested = params.get("enabled")
+                if requested is True and not config["model"]:
+                    raise ValueError(ERROR_MESSAGES["model_required"])
+                self.state["naming"] = config
+                self.state["enabled"] = requested is True
+                self.state["enabledByUser"] = True
+                self.problem = ""
+                self.problem_code = ""
                 self.save()
                 self.retry_at = 0
                 self.wake.set()

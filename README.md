@@ -1,130 +1,153 @@
+English | [简体中文](README.zh-CN.md)
+
 <div align="center">
 
-# 枝图 · BranchView
+# BranchView · 枝图
 
-**一张图，看清 Codex 里的对话分支。**
+**See every Codex conversation branch in one tree.**
 
-选中聊过的一句话，从那一轮接着问。
+Find where a branch came from, read the inherited context, and fork from a selected sentence.
 
-[![版本 v1.3.0](https://img.shields.io/badge/version-v1.3.0-167567)](https://github.com/Magician026/BranchView/releases/tag/v1.3.0)
-[![macOS 13 及以上](https://img.shields.io/badge/macOS-13%2B-315775)](#安装到-mac)
+[![version](https://img.shields.io/badge/version-v1.4.0-167567)](https://github.com/Magician026/BranchView/releases/tag/v1.4.0)
+[![macOS 13+](https://img.shields.io/badge/macOS-13%2B-315775)](#install)
 [![Apple Silicon](https://img.shields.io/badge/Apple-Silicon-3f5263)](native/Info.plist)
-[![MIT 许可证](https://img.shields.io/badge/license-MIT-167567)](LICENSE)
+[![MIT license](https://img.shields.io/badge/license-MIT-167567)](LICENSE)
 
-[下载 Mac 版](https://github.com/Magician026/BranchView/releases/download/v1.3.0/BranchView-1.3.0-macOS-arm64.zip) · [安装指南](#安装到-mac) · [使用演示](#从一句话开出新分支) · [反馈问题](https://github.com/Magician026/BranchView/issues)
+[Try the live demo](https://magician026.github.io/BranchView/) · [Download v1.4.0](https://github.com/Magician026/BranchView/releases/tag/v1.4.0) · [Report a bug](https://github.com/Magician026/BranchView/issues/new/choose)
 
 </div>
 
-![搜索页提速的三条分支。沿着绿色连线，可以找到第 3 轮关于重复请求的原话。](docs/overview.svg)
+![Trace a cache experiment back to the words that started it](docs/overview.en.svg)
 
-上周和 Codex 一起排查搜索页卡顿，开了几条分支。今天想接着查重复请求，侧栏里却只剩「搜索页提速 (2)」「搜索页提速 (3)」。当时是在哪一轮发现的？
+Was it *Faster search (2)* or *Faster search (3)* where you tried caching? BranchView groups your chats by Codex project and shows the words that led to each fork. Follow the line back to “We send the same query twice.”
 
-**枝图** 是一款 macOS 应用。它按 Codex 项目把同一条主线和它的分支画在一起。沿着连线能看到分叉前的原话，点开卡片能读到分支里的第一个问题。
+## Try it in your browser
 
-## 从一句话开出新分支
+[Explore a sample project](https://magician026.github.io/BranchView/). It contains fictional conversations only. Click **Try quote-to-fork** to start with a selected sentence. Preview the new branch, then reload to reset it. Nothing is installed, and no local Codex data is read. Use `?lang=zh` for the Chinese demo.
 
-<p align="center">
-  <img src="docs/quoting.gif" width="800" alt="打开搜索页提速的完整对话，选中第 3 轮里关于重复请求的原句，确认后在树上看到新分支。">
-</p>
+## What it does
 
-**假设你已经聊到第 5 轮，正在改列表渲染，却想回头试试缓存。**
+- Shows roots, descendants, sibling branches, and the source turn when it can be verified.
+- Groups conversations by the project Codex assigns to them, with an unassigned group when the project cannot be confirmed.
+- Opens a full local transcript and preserves all turns through the selected fork point.
+- Lets you select text from one completed turn and create a Codex branch with that text ready to edit and send.
+- Creates a branch from the end of a conversation when you need to continue with the existing context.
+- Uses a light theme, dark theme, or the macOS appearance setting. The interface is available in English and Simplified Chinese.
+- Can optionally summarize branch-only content with a local Ollama model or another loopback OpenAI-compatible endpoint. Automatic naming is off by default.
 
-| ① 找到主线 | ② 选中原句 | ③ 到 Codex 继续问 |
-| :--- | :--- | :--- |
-| 在项目下点「搜索页提速」，打开「完整对话」。 | 点目录里的第 3 轮，划选回答中的「同一个关键词会重复请求。」 | 点「引用并分支」，核对轮次后点「创建并打开」。在引用下接着问「缓存多久合适？」 |
+## Quote a turn and fork
 
-新分支保留**第 1 到第 3 轮的完整对话**。第 4、5 轮留在原会话里。枝图会尝试把选中的话预填到 Codex 输入框，等你编辑和发送。创建的是 Codex 里可以继续聊的会话，沿用原工作目录，不会创建 Git 工作树。
+Suppose you’re five turns into a chat about performance. Open **Full conversation**, select “We send the same query twice” in turn 3 and choose **Quote and fork**. Confirm the source and open the new chat in Codex.
 
-*动图使用虚构会话，模拟创建分支。查看实际界面布局可点 [浅色全景](docs/light.png) · [深色全景](docs/dark.png) · [分支详情](docs/inspector.png) · [完整对话](docs/conversation.png)。*
+**The fork keeps turns 1–3, including the entire third reply.** Turns 4 and 5 stay in the original chat. The new thread uses the same working directory without creating a Git worktree. BranchView tries to prefill the quote. Edit it and send it yourself. If the draft is missing, copy the quote from the branch details.
 
-## 安装到 Mac
+Select up to 2,000 characters within one message. Inherited text forks from the conversation that owns it. Active turns and turns without reliable IDs are view-only. If confirmation times out, refresh before trying again.
 
-适用于 **Apple Silicon Mac**，构建目标为 macOS 13 及以上。需要本机安装 Codex 桌面端和支持 `compression.zstd` 的 Python 3.14 或更高版本。
+[Try this example in your browser →](https://magician026.github.io/BranchView/?lang=en)
 
-> [!IMPORTANT]
-> **自动命名默认开启，会改动符合条件的 Codex 分支标题。** 它需要本机 Ollama 和 `gpt-oss:20b`。只想看图和创建分支时，无需安装模型。想保留原标题，可以在左下角「自动命名」中关闭开关。
+These screenshots show the app interface with fictional conversations.
 
-1. 打开 Codex 桌面端，在本机开始一次对话。
-2. 在终端运行 `python3 -I -c "from compression import zstd"`。没有报错即通过。枝图会从 `/opt/homebrew/bin` 和 `/usr/local/bin` 查找 Python。
-3. [下载枝图 v1.3.0](https://github.com/Magician026/BranchView/releases/download/v1.3.0/BranchView-1.3.0-macOS-arm64.zip)，解压并打开 **枝图.app**。升级前请用 `⌘ Q` 退出旧版。
-4. 已有分支会按项目显示。第一次分叉可以切到「全部会话」，点一张卡片，选择「新建分支」从末尾继续。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dark.en.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/light.en.png">
+  <img src="docs/light.en.png" alt="BranchView in a light theme">
+</picture>
 
-发布包采用本地 ad-hoc 签名，未经 Apple 公证。可在 [发布页](https://github.com/Magician026/BranchView/releases/tag/v1.3.0) 核对 SHA256。若系统限制运行，可按下方说明从源码构建。
+More views are available in [dark theme](docs/dark.en.png), [branch details](docs/inspector.en.png), and [full conversation](docs/conversation.en.png). Chinese screenshots are available as [light](docs/light.png) and [dark](docs/dark.png).
 
-## 分支名怎么来的？
+## Install
 
-有了新的提问，枝图会用本机模型概括这条分支独有的内容。比如「搜索页提速 (3)」可能变成「缓存 · 复用搜索结果」。
+BranchView v1.4.0 targets Apple Silicon Macs running macOS 13 or later. The release package includes a relocatable CPython 3.14.4 runtime, so a separate Python installation is not required. Codex Desktop must be installed and have local conversations available.
 
-- **只改能确认的默认编号名。** 已有和新建分支都会检查。手动改过名、来源不确定、已归档或还没提问的分支会跳过。
-- **可以撤回。** 在「自动命名」里点「恢复原名」，这条分支就会保留原名。你也可以直接在 Codex 里改名。
-- **随应用运行。** 每隔约 25 秒检查一次。关闭窗口后仍在运行，按 `⌘ Q` 退出后暂停。
+### Homebrew Cask
 
-## 使用提示
+```sh
+brew install --cask Magician026/tap/branchview
+```
 
-<details>
-<summary><strong>怎么在项目里快速找到一条分支？</strong></summary>
+The tap source is [Magician026/homebrew-tap](https://github.com/Magician026/homebrew-tap). Homebrew installation does not make the app Apple-notarized.
 
-点「全部项目」筛选，或点项目名折叠。项目旁的数字表示列表条目数，主线旁的数字表示分支数。枝图优先使用 Codex 保存的项目归属，旧记录缺少分配信息时按工作目录匹配。无法确认的会话放在「未归入项目」。
+### Direct download
 
-在全景按 `⌘ F` 搜标题、项目、摘要、引用、首问或最近提问。鼠标悬停在卡片上会高亮整个来路。方向键在上下游和同级分支间移动，`+`、`-` 缩放，`0` 回到全景。`Esc` 关闭详情。侧栏底部可以切换浅色、深色或跟随系统。
+Download [BranchView-1.4.0-macOS-arm64.zip](https://github.com/Magician026/BranchView/releases/download/v1.4.0/BranchView-1.4.0-macOS-arm64.zip), verify its SHA-256 against `SHA256SUMS.txt` on the release page, unzip it, and move `BranchView.app` to Applications. Quit an older BranchView window with `⌘ Q` before upgrading.
 
-</details>
+The package is ad-hoc signed and is not notarized by Apple. If macOS blocks a verified download, first open **System Settings → Privacy & Security**, review the warning, and use **Open Anyway** only when you trust the source and the checksum matches. Apple documents this flow in [Safely open apps on your Mac](https://support.apple.com/en-us/102445). If the only remaining issue is developer verification, the following optional command removes quarantine for this verified app only. Stop if macOS reports malware, damage or tampering.
 
-<details>
-<summary><strong>划词分支会保留哪些内容？</strong></summary>
+```sh
+xattr -dr com.apple.quarantine /Applications/BranchView.app
+```
 
-Codex 按轮次分叉。即使选中提问里的半句话，这轮回答也会保留。选中继承自上游的文字时，新分支会挂在原话所属的会话下。确认框会显示来源和轮次。
+## Automatic naming
 
-每次可在同一条消息里选取最多 2000 个字。尚在进行或没有可靠轮次的消息只能阅读。中断或失败的轮次会保留已经生成的内容。
+**Off by default, including upgrades from v1.3.** Browsing and forking need no model. Open **Auto naming** in the sidebar, select a service and installed model, choose a language and turn on the switch. By default, the new requests in each branch determine English or Chinese. You can override that choice.
 
-如果新分支已创建但没有出现预填文字，点分支详情里的「复制引用」，再到 Codex 粘贴。若创建结果未确认，请先刷新列表，避免重复创建。
+Once enabled, BranchView **renames existing and future branches in Codex**, for example *Search cache · Reuse results*. It checks the title history and skips manual edits, uncertain matches, archived chats and branches without a new question. Restore an original title in the naming history to keep it permanently. Closing the window leaves the watcher running. Quit with `⌘ Q` to stop it.
 
-</details>
+Use Ollama at `http://127.0.0.1:11434` or an OpenAI-compatible local server such as `http://127.0.0.1:1234/v1`. BranchView sends relevant excerpts and related titles to that loopback HTTP service. Choose a model that runs locally and check that your server does not forward requests to a cloud model.
 
-<details>
-<summary><strong>哪些数据会被读取、保存或修改？</strong></summary>
+## Navigation
 
-枝图以只读方式读取 `~/.codex` 的本机索引、项目设置和会话记录。阅读页显示用户和 Codex 的文字消息，不含工具日志和附件原件。只在其他设备或云端的对话不会显示。旧会话缺少分叉标记时，枝图会比对共同消息，并标注推断来源。
+Use `⌘ F` to search projects, titles and quotes, arrow keys to follow the tree, `+` and `-` to zoom, `0` to fit and `Esc` to dismiss details. Change the theme and language at the bottom of the sidebar. If an older fork lacks an explicit marker, BranchView compares shared messages and labels the inferred source.
 
-新建分支、为新分支补充项目归属和改名都通过 Codex app-server 完成。选中的原句通过本机 `codex://` 链接传给 Codex。自动命名会把必要的会话摘录和相关标题发给本机 Ollama（`127.0.0.1:11434`），不会向对话插入整理消息。
+## Privacy and data boundaries
 
-`~/Library/Application Support/枝图/titles.json` 保存原名、新名、摘要、恢复状态和引用定位信息。它可能包含私人信息，请妥善保留，不要附在公开 Issue 中。枝图不另存完整对话。
+BranchView reads local Codex indexes, project metadata, and conversation records from `~/.codex`. It does not upload them, read cloud-only conversations, or store attachments as a second copy. Transcript text is displayed locally and tool logs are excluded.
 
-</details>
+Creating a branch, filling its project, and changing a title call the local Codex app-server. A quote is passed to Codex through a local `codex://` link. These operations change Codex data only when you choose the corresponding action.
 
-<details>
-<summary><strong>怎么从源码构建和运行测试？</strong></summary>
+BranchView stores naming history and quote locations in `~/Library/Application Support/枝图/titles.json`. That file can contain private titles and excerpts. Keep it private and do not attach it to a public issue.
 
-需要 Apple Silicon Mac、带 Swift 编译器的 Xcode Command Line Tools 和上述 Python 环境。先退出旧版，再运行以下命令。
+## Build and test
+
+Source builds need an Apple Silicon Mac, Xcode Command Line Tools and Python 3.14+ with `compression.zstd`.
 
 ```sh
 git clone https://github.com/Magician026/BranchView.git
 cd BranchView
-python3 -I -c "from compression import zstd"
 python3 -B -m unittest discover -s tests -v
 ./build.sh
-open ../枝图.app
+open ../BranchView.app
 ```
 
-设置 `BRANCHVIEW_OUTPUT` 可以指定应用输出目录。已在 macOS 27.0.1、Python 3.15 和 Codex CLI `0.180.0-alpha.5.1` 上验证。Codex 的本地索引和接口可能随版本变化。
+For a release build, install `uv` and fetch the pinned runtime. Set `BRANCHVIEW_OUTPUT` to change the output directory.
 
-前端测试需要 Node.js、Playwright 和 Chromium。将 `CHROME_PATH` 指向本机 Chromium 可执行文件，或使用 Playwright 已安装的 Chromium。
+```sh
+BRANCHVIEW_RUNTIME_ROOT="$PWD/build" ./scripts/fetch_runtime.sh
+BRANCHVIEW_PYTHON_RUNTIME="$PWD/build/uv-python/cpython-3.14.4-macos-aarch64-none" BRANCHVIEW_REQUIRE_RUNTIME=1 ./build.sh
+```
+
+The UI tests use fictional data. Install Node.js and point `CHROME_PATH` to the Chromium executable.
 
 ```sh
 npm install --no-save --no-package-lock playwright-core@1.59.1
 node tests/ui-smoke.cjs
+node tests/settings-smoke.cjs
+python3 demo/build.py
+node tests/demo-smoke.cjs
 ```
 
-如已安装兼容的 Codex CLI，可执行 `BRANCHVIEW_FORK_TEST=1 python3 -B -m unittest discover -s tests -v`。此测试在独立的临时 `CODEX_HOME` 中创建合成会话并连续分叉，拦截桌面跳转，不发起模型对话。
+With a compatible Codex CLI, prefix the Python test command with `BRANCHVIEW_FORK_TEST=1` to verify persistent forks inside a disposable `CODEX_HOME`. No model call is needed. Local index and app-server formats may vary across Codex versions.
 
-</details>
+## Roadmap
 
-## 反馈与致谢
+Shipped in v1.4.0
 
-发现分叉位置不对、会话缺失或标题异常，欢迎[提交 Issue](https://github.com/Magician026/BranchView/issues/new)。请附上枝图和 Codex 的版本、复现步骤及错误提示。截图请先遮住项目名、路径和私人对话。
+- Project-grouped branch tree, transcript reader, quote-to-fork, and end-of-thread fork
+- English and Simplified Chinese UI with light and dark themes
+- Opt-in local automatic naming with Ollama and OpenAI-compatible loopback models
+- Self-contained Apple Silicon package and synthetic browser demo
 
-树形浏览的灵感来自 [KnowledgeFlow](https://github.com/whatoas/KnowledgeFlow)。枝图独立实现了 Codex 会话读取、分支创建和自动命名。
+Under consideration
 
-## 开源许可证
+- Intel and universal macOS builds
+- Export one branch path as Markdown
+- Compare sibling branches and show their first divergence
+- Read-only import adapters for Claude Code and OpenCode logs
 
-枝图采用 [MIT 许可证](LICENSE)。Copyright © 2026 Magician026。
+Ideas and bug reports are welcome in [GitHub Issues](https://github.com/Magician026/BranchView/issues). Product discussion is available in [GitHub Discussions](https://github.com/Magician026/BranchView/discussions).
+
+## Origin and license
+
+The tree-view idea was inspired by [KnowledgeFlow](https://github.com/whatoas/KnowledgeFlow). BranchView independently implements local Codex reading, branch creation, project grouping, and optional naming.
+
+Released under the [MIT License](LICENSE). Copyright © 2026 Magician026.

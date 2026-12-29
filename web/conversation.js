@@ -2,13 +2,15 @@
 // An open reader is a stable snapshot. Background refreshes of the tree must
 // not move the selection or change the source of a pending quotation.
 let reading=null, readIndex=0, selectedQuote=null, readTimer, scrollFrame;
-const readPrompt='选中同一条消息中的文字，就能引用原句并从该轮分支。';
+const text=k=>window.i18n?.text(k)||k;
+const isZh=()=>window.i18n?.language==='zh';
+const readPrompt=()=>text('selectText');
 const readingPane=$('read-scroll');
 const readDialog=$('reader');
 
 function setQuote(value,note){
   selectedQuote=value;
-  $('read-guide').textContent=note||readPrompt;
+  $('read-guide').textContent=note||readPrompt();
   $('read-fork').disabled=!value;
   $('read-dialog-actions')?.classList.toggle('has-selection',!!value);
 }
@@ -58,7 +60,7 @@ function renderConversation(items){
   }
   const branch=turns.findIndex(t=>!t.inherited);
   model.branch=branch;
-  $('read-meta').textContent=projectLabel(model.node)+'　·　'+turns.length+' 轮　·　'+items.length+' 条消息';
+  $('read-meta').textContent=projectLabel(model.node)+' · '+turns.length+' '+(!isZh()&&turns.length===1?'turn':text('turns'))+' · '+items.length+' '+text('messages');
   $('read-jump').hidden=branch<=0;
   $('turns').innerHTML=turns.map((t,i)=>{
     const label=norm((t.items.find(x=>x.item.role==='user')||t.items[0]).item.text);
@@ -67,18 +69,18 @@ function renderConversation(items){
   $('messages').innerHTML=turns.map((t,i)=>{
     const entry=t.items[0].item;
     const owner=nodes.get(entry.owner);
-    const tag=t.inherited?'继承自 '+(owner?.title||'原会话'):(branch>0&&branch===i?'本分支从这里开始':'');
-    const status=({inProgress:'回复中',interrupted:'已中断',failed:'未完成'})[entry.status];
-    const heading='<div class="turn-label"><b>第 '+t.number+' 轮</b>'+(tag?'<span title="'+esc(tag)+'">'+esc(tag)+'</span>':'')+
+    const tag=t.inherited?text('inherited')+' '+(owner?.title||text('originalThread')):(branch>0&&branch===i?text('branchStartsHere'):'');
+    const status=({inProgress:text('inProgress'),interrupted:text('interrupted'),failed:text('unfinished')})[entry.status];
+    const heading='<div class="turn-label"><b>'+text('turn')+' '+t.number+(isZh()?' 轮':'')+'</b>'+(tag?'<span title="'+esc(tag)+'">'+esc(tag)+'</span>':'')+
       (status?'<em>'+status+'</em>':'')+'<i></i></div>';
     return '<section class="read-turn">'+heading+t.items.map(({i,item})=>{
       const user=item.role==='user';
       return '<article class="utterance'+(user?' asked':'')+'"><div class="speaker">'+
-        (user?icon('bubble',15)+'你':icon('spark',15)+'Codex')+
-        '<button class="use-message" data-cite="'+i+'" aria-label="引用整条消息">'+icon('branch',14)+'引用整条</button></div>'+
+        (user?icon('bubble',15)+text('you'):icon('spark',15)+'Codex')+
+        '<button class="use-message" data-cite="'+i+'" aria-label="'+text('quoteMessage')+'">'+icon('branch',14)+text('quoteMessage')+'</button></div>'+
         '<div class="passage" data-entry="'+i+'"></div></article>';
     }).join('')+'</section>';
-  }).join('')||'<p class="read-empty">本机暂时没有可读取的对话正文。</p>';
+  }).join('')||'<p class="read-empty">'+text('emptyTranscript')+'</p>';
   model.sections=[...$('messages').querySelectorAll('.read-turn')];
   model.blocks=[...$('messages').querySelectorAll('.passage')];
   for(const [i,block] of model.blocks.entries())block.textContent=items[i].text;
@@ -98,10 +100,11 @@ async function openConversation(n,refresh=false){
   setQuote(null);
   if(!refresh)$('find-text').value='';
   $('reader-heading').textContent=n.title;
-  $('read-meta').textContent='正在读取本机记录…';
+  window.reading=reading;
+  $('read-meta').textContent=text('loadingTranscript');
   $('read-hits').textContent='';
   $('turns').replaceChildren();
-  $('messages').innerHTML='<p class="read-empty">正在载入完整对话…</p>';
+  $('messages').innerHTML='<p class="read-empty">'+text('loadingTranscript')+'</p>';
   $('read-jump').hidden=true;
   $('read-end').disabled=$('read-prev').disabled=$('read-next').disabled=true;
   if(!readDialog.open)readDialog.showModal();
@@ -113,7 +116,7 @@ async function openConversation(n,refresh=false){
   }catch(e){
     if(ticket===readIndex){
       $('messages').textContent=e.message;
-      $('read-meta').textContent='读取失败，请刷新重试';
+      $('read-meta').textContent=text('readFailed');
     }
   }
 }
@@ -123,7 +126,7 @@ readDialog.onclose=()=>{
   ++readIndex;
   clearTimeout(readTimer);
   cancelAnimationFrame(scrollFrame);
-  reading=selectedQuote=null;
+  reading=selectedQuote=null;window.reading=null;
   $('messages').replaceChildren();$('turns').replaceChildren();
   $('find-text').value='';
 };
@@ -174,16 +177,16 @@ function captureQuote(item,raw,prefix){
   const quote=raw.trim();
   if(!quote){setQuote(null);return;}
   const count=Array.from(quote).length;
-  if(count>2000){setQuote(null,'选中的内容超过 2000 字，请缩短引用。');return;}
-  if(!item.turnId||!item.status){setQuote(null,'这条旧消息缺少可核对的轮次，仅供阅读。');return;}
-  if(!['completed','interrupted','failed'].includes(item.status)){setQuote(null,'这轮还在进行中，请选择已结束的轮次。');return;}
+  if(count>2000){setQuote(null,isZh()?'选中的内容超过 2000 字，请缩短引用。':'Selection exceeds 2,000 characters. Shorten the quote.');return;}
+  if(!item.turnId||!item.status){setQuote(null,isZh()?'这条旧消息缺少可核对的轮次，仅供阅读。':'This older message has no verifiable turn and is read-only.');return;}
+  if(!['completed','interrupted','failed'].includes(item.status)){setQuote(null,isZh()?'这轮还在进行中，请选择已结束的轮次。':'This turn is still running. Choose a completed turn.');return;}
   const owner=nodes.get(item.owner);
-  if(!owner||owner.missing||owner.archived){setQuote(null,'原会话已归档或不在本机，暂时无法分支。');return;}
+  if(!owner||owner.missing||owner.archived){setQuote(null,isZh()?'原会话已归档或不在本机，暂时无法分支。':'The source thread is archived or unavailable locally.');return;}
   // Ranges count UTF-16 code units. The service validates offsets in Unicode
   // scalar values, including quotes that follow emoji and non-BMP characters.
   const start=Array.from(prefix+raw.slice(0,raw.indexOf(quote))).length;
   const selection={messageId:item.id,turnId:item.turnId,owner:item.owner,turn:item.turn,quote,start,status:item.status};
-  setQuote(selection,'已选 '+count+' 字　·　保留到第 '+item.turn+' 轮结束'+(item.inherited?'　·　来自原会话':''));
+  setQuote(selection,isZh()?'已选 '+count+' 字　·　保留到第 '+item.turn+' 轮结束'+(item.inherited?'　·　来自原会话':''):count+' characters selected · Keeps the conversation through turn '+item.turn+(item.inherited?' · From the source thread':''));
 }
 function passageOf(node){
   return (node?.nodeType===Node.TEXT_NODE?node.parentElement:node)?.closest('.passage');
@@ -195,7 +198,7 @@ function captureRange(){
   const range=selection.getRangeAt(0);
   const block=passageOf(range.startContainer);
   if(!block||block!==passageOf(range.endContainer)){
-    setQuote(null,'请在同一条消息内划选原句。');return;
+    setQuote(null,isZh()?'请在同一条消息内划选原句。':'Select a quote within one message.');return;
   }
   const before=document.createRange();
   before.selectNodeContents(block);before.setEnd(range.startContainer,range.startOffset);
@@ -216,3 +219,4 @@ $('read-fork').onmousedown=e=>e.preventDefault();
 $('read-fork').onclick=()=>{
   if(selectedQuote&&reading)confirmFork(reading.node,selectedQuote);
 };
+window.openConversation=openConversation;

@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a reproducible BranchView problem
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please remove private titles, paths, quotes, tokens, and screenshots before posting.
+        提交前请删除项目名、路径、原话、令牌和截图中的私人信息。
+  - type: input
+    id: version
+    attributes:
+      label: BranchView and Codex versions
+      description: Include the app version and Codex Desktop version.
+      placeholder: "BranchView 1.4.0; Codex ..."
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and chip
+      placeholder: "macOS 15.6, M2 Pro"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      description: What did you do, and what did you expect to happen?
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or sanitized logs
+      description: Paste only logs with private data removed.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I removed private conversation content, paths, tokens, and credentials.
+          required: true

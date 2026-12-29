@@ -170,6 +170,17 @@ async function main() {
   await page.locator('[data-mode="dark"]').click();
   await page.waitForTimeout(80);
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  const languageControls = page.locator('[data-language-mode]');
+  assert.equal(await languageControls.count(), 3, 'system, Chinese and English language controls should be present');
+  await page.locator('[data-language-mode="en"]').click();
+  await page.waitForTimeout(50);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.equal(await page.locator('#search').getAttribute('placeholder'), 'Search chats or projects');
+  assert.match(await page.locator('#scope').innerText(), /With branches/);
+  await page.locator('[data-language-mode="zh"]').click();
+  await page.waitForTimeout(50);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  assert.equal(await page.locator('#search').getAttribute('placeholder'), '搜索标题、原话或项目');
   assert.equal(await page.evaluate(() => window.branchTheme), 'dark');
   await page.locator('[data-mode="system"]').click();
   await page.waitForTimeout(80);

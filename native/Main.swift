@@ -1,11 +1,17 @@
 import AppKit
 import WebKit
 
-private let pythonPath = [
+private let bundledPythonPath: String? = {
+    guard let resource = Bundle.main.resourceURL else { return nil }
+    let path = resource.appendingPathComponent("runtime/bin/python3.14").path
+    return FileManager.default.isExecutableFile(atPath: path) ? path : nil
+}()
+private let pythonPath = bundledPythonPath ?? [
     "/opt/homebrew/bin/python3", "/opt/homebrew/bin/python3.15", "/opt/homebrew/bin/python3.14",
     "/usr/local/bin/python3.15", "/usr/local/bin/python3.14", "/usr/local/bin/python3"
 ].first(where: FileManager.default.isExecutableFile(atPath:)) ?? "/opt/homebrew/bin/python3"
 private let appearancePreferenceKey = "BranchView.appearance"
+private let languagePreferenceKey = "BranchView.language"
 
 // An explicit thread target with a draft only. No send or turn/start action.
 private func quotedThreadURL(id: String, text: String) -> URL? {
@@ -21,6 +27,13 @@ private func quotedThreadURL(id: String, text: String) -> URL? {
     return parts.url
 }
 
+private func localized(_ zh: String, _ en: String) -> String {
+    let preference = UserDefaults.standard.string(forKey: languagePreferenceKey)
+    if preference == "zh" { return zh }
+    if preference == "en" { return en }
+    return (Locale.preferredLanguages.first ?? "en").hasPrefix("zh") ? zh : en
+}
+
 private enum AppearanceMode: String, CaseIterable {
     case system
     case light
@@ -28,9 +41,9 @@ private enum AppearanceMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .system: return "跟随系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
+        case .system: return localized("跟随系统", "System")
+        case .light: return localized("浅色", "Light")
+        case .dark: return localized("深色", "Dark")
         }
     }
 
@@ -39,6 +52,20 @@ private enum AppearanceMode: String, CaseIterable {
         case .system: return nil
         case .light: return NSAppearance(named: .aqua)
         case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+private enum LanguageMode: String, CaseIterable {
+    case system
+    case zh
+    case en
+
+    var title: String {
+        switch self {
+        case .system: return localized("跟随系统", "System")
+        case .zh: return "简体中文"
+        case .en: return "English"
         }
     }
 }
@@ -66,7 +93,7 @@ final class BridgeProcess {
             self?.read(handle.availableData)
         }
         process.terminationHandler = { [weak self] _ in
-            self?.finish(error: "本地服务已退出")
+            self?.finish(error: localized("本地服务已退出", "Local reader stopped."))
         }
     }
 
@@ -74,14 +101,16 @@ final class BridgeProcess {
         do {
             try process.run()
         } catch {
-            finish(error: "请安装支持 compression.zstd 的 Python 3.14 或更高版本，再重新启动枝图。")
+            finish(error: bundledPythonPath == nil
+                ? localized("请安装支持 compression.zstd 的 Python 3.14 或更高版本，或下载内置 Python 的枝图。", "Install Python 3.14+ with compression.zstd or use the bundled release.")
+                : localized("内置服务启动失败，请重新下载枝图。", "Cannot launch the bundled reader. Please download BranchView again."))
         }
     }
 
     func send(_ request: [String: Any]) {
         queue.async { [weak self] in
             guard let self, !self.stopped, self.process.isRunning else {
-                self?.replyError(id: request["id"] as? Int, message: "本地服务未运行")
+                self?.replyError(id: request["id"] as? Int, message: localized("本地服务未运行", "Local reader is not running."))
                 return
             }
             do {
@@ -89,7 +118,7 @@ final class BridgeProcess {
                 self.input.fileHandleForWriting.write(data)
                 self.input.fileHandleForWriting.write(Data([10]))
             } catch {
-                self.replyError(id: request["id"] as? Int, message: "请求编码失败：\(error.localizedDescription)")
+                self.replyError(id: request["id"] as? Int, message: localized("请求编码失败", "Cannot encode the request."))
             }
         }
     }
@@ -192,9 +221,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var webView: WKWebView!
     private var bridge: BridgeProcess!
     private var appearanceItems: [AppearanceMode: NSMenuItem] = [:]
+    private var languageItems: [LanguageMode: NSMenuItem] = [:]
 
     private var appearanceMode: AppearanceMode {
         AppearanceMode(rawValue: UserDefaults.standard.string(forKey: appearancePreferenceKey) ?? "system") ?? .system
+    }
+
+    private var languageMode: LanguageMode {
+        LanguageMode(rawValue: UserDefaults.standard.string(forKey: languagePreferenceKey) ?? "system") ?? .system
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -204,9 +238,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let controller = WKUserContentController()
         controller.add(self, name: "bridge")
         let theme = appearanceMode.rawValue
+        let language = languageMode.rawValue
         let themeScript = """
         (() => {
           window.branchTheme = "\(theme)";
+          window.branchLanguage = "\(language)";
           if (document.documentElement) document.documentElement.dataset.theme = window.branchTheme;
         })();
         """
@@ -224,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered,
                               defer: false)
-        window.title = "枝图"
+        window.title = localized("枝图", "BranchView")
         window.minSize = NSSize(width: 940, height: 620)
         window.center()
         window.setFrameAutosaveName("BranchViewWindow")
@@ -245,14 +281,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let menu = NSMenu()
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "关于枝图", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: localized("关于枝图", "About BranchView"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "退出枝图", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: localized("退出枝图", "Quit BranchView"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         menu.addItem(appMenuItem)
 
         let displayMenuItem = NSMenuItem()
-        let displayMenu = NSMenu(title: "显示")
+        let displayMenu = NSMenu(title: localized("显示", "Appearance"))
         for mode in AppearanceMode.allCases {
             let item = NSMenuItem(title: mode.title,
                                   action: #selector(changeAppearance(_:)),
@@ -262,23 +298,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             appearanceItems[mode] = item
             displayMenu.addItem(item)
         }
-        displayMenuItem.title = "显示"
+        displayMenuItem.title = localized("显示", "Appearance")
         displayMenuItem.submenu = displayMenu
         menu.addItem(displayMenuItem)
 
+        let languageMenuItem = NSMenuItem()
+        let languageMenu = NSMenu(title: localized("语言", "Language"))
+        for mode in LanguageMode.allCases {
+            let item = NSMenuItem(title: mode.title, action: #selector(changeLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode.rawValue
+            languageItems[mode] = item
+            languageMenu.addItem(item)
+        }
+        languageMenuItem.title = localized("语言", "Language")
+        languageMenuItem.submenu = languageMenu
+        menu.addItem(languageMenuItem)
+
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "编辑")
-        editMenu.addItem(withTitle: "撤销", action: #selector(UndoManager.undo), keyEquivalent: "z")
-        editMenu.addItem(withTitle: "重做", action: #selector(UndoManager.redo), keyEquivalent: "Z")
+        let editMenu = NSMenu(title: localized("编辑", "Edit"))
+        editMenu.addItem(withTitle: localized("撤销", "Undo"), action: #selector(UndoManager.undo), keyEquivalent: "z")
+        editMenu.addItem(withTitle: localized("重做", "Redo"), action: #selector(UndoManager.redo), keyEquivalent: "Z")
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(withTitle: localized("剪切", "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: localized("复制", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: localized("粘贴", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: localized("全选", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         menu.addItem(editMenuItem)
         NSApp.mainMenu = menu
         updateAppearanceMenu()
+        updateLanguageMenu()
     }
 
     @objc private func changeAppearance(_ sender: NSMenuItem) {
@@ -292,6 +342,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         for mode in AppearanceMode.allCases {
             appearanceItems[mode]?.state = mode == current ? .on : .off
         }
+    }
+
+    private func updateLanguageMenu() {
+        let current = languageMode
+        for mode in LanguageMode.allCases { languageItems[mode]?.state = mode == current ? .on : .off }
+    }
+
+    @objc private func changeLanguage(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let mode = LanguageMode(rawValue: raw) else { return }
+        UserDefaults.standard.set(mode.rawValue, forKey: languagePreferenceKey)
+        installMenu()
+        window?.title = localized("枝图", "BranchView")
+        webView?.evaluateJavaScript("window.setLanguageFromNative && window.setLanguageFromNative(\(try! String(data: JSONEncoder().encode(mode.rawValue), encoding: .utf8)!));", completionHandler: nil)
     }
 
     private func applyAppearance(_ mode: AppearanceMode, notifyWebView: Bool = true) {
@@ -339,6 +402,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             bridge.deliverResult(id: id.intValue, result: mode.rawValue)
             return
         }
+        if method == "language" {
+            guard let raw = params["mode"] as? String, let mode = LanguageMode(rawValue: raw) else {
+                bridge.deliverResult(id: id.intValue, result: languageMode.rawValue)
+                return
+            }
+            UserDefaults.standard.set(mode.rawValue, forKey: languagePreferenceKey)
+            installMenu()
+            window?.title = localized("枝图", "BranchView")
+            bridge.deliverResult(id: id.intValue, result: mode.rawValue)
+            return
+        }
         bridge.send(["id": id.intValue, "method": method, "params": params])
     }
 
@@ -356,6 +430,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         applyAppearance(appearanceMode)
+        let encoded = (try? JSONEncoder().encode(languageMode.rawValue)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"system\""
+        webView.evaluateJavaScript("window.setLanguageFromNative && window.setLanguageFromNative(\(encoded));", completionHandler: nil)
         bridge?.replayLatestError()
     }
 
